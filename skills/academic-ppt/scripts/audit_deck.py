@@ -1,0 +1,719 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""audit_deck.py — 学术 PPT 质量审计(学术 PPT skill 自检用)
+
+用法:
+  python audit_deck.py deck.pptx
+  python audit_deck.py deck.pptx --fonts 微软雅黑 Arial "Times New Roman"
+
+退出码: 0=全部通过(允许 WARN), 1=存在 FAIL, 2=参数/文件错误
+检查项(对应 SKILL.md 红线与 references/design-and-figures.md; 字号与第 3 节一致):
+  F1  正文内部细线(<1pt 且长度>2in; 放行页眉分隔横线(学校模板常有)与图片边框)
+  F2  左细竖条 + 右侧填充/描边矩形框(AI 卡片样式; FAIL)
+  F3  同一卡片构图连续 3 页(同页 >=3 个近似同尺寸填充矩形, 排除带箭头的流程图; FAIL)
+  F4  大数字 KPI 贴片(内容页 >=28pt 独立百分比/数量大数字; FAIL)
+  F5  信息失衡(有图却既无标题论断也无任何文字 FAIL; 纯文字堆砌 WARN)
+  F6  备注讲稿缺失或过短(FAIL)
+  F7  字号下限: 页脚 <10 FAIL; 眉标与标题区 <12 FAIL; 表格 <12 FAIL, <16 WARN;
+      正文 <12 FAIL, <20 WARN(图上 16-19 pt 的短标签和图题除外)
+  F8  归一化字体族(<=3 种, 越界 FAIL / 不在白名单 WARN)
+  F9  有效字数(中文 >200 FAIL / >100 WARN; 英文 120 / 60 词; 结论页放宽 1.5 倍)
+  F10 几何与图像(图片拉伸 FAIL / 画布越界 FAIL / 残留占位符 FAIL / 非 16:9 WARN)
+  F11 标题论断: 超过两行, 或只是话题词(WARN)
+  F12 页脚引用不是"作者 (年份)"、屏上写"作者认为/注："(WARN)
+  F13 AI 味: emoji(FAIL); 渐变、阴影、深色底(WARN); 空话套话(屏上与讲稿, WARN);
+      "显著"而无统计检验语境(WARN); "短标签：长短相近的整句"对称排比 >=3 条(WARN)
+  F14 文本框两两重叠、按字数估算的文字溢出(WARN)
+  F15 引用: 页脚和图下小字(<=16 pt)里的"作者 (年份)"与参考文献页一一对应(按作者姓氏和年份匹配);
+      et al/等人 等写法(WARN)
+  F16 大字下面紧跟一行小字说明: 标题论断下的副标题、导语 FAIL; 其他位置(章名、结论下的灰字) WARN
+  F17 证据区偏空: 图、表、文字合计占证据区不到 40%(WARN)
+  F18 示例残留: 复制示例脚本后没换掉的"示例甲""Example et al.""题名[J]""某某"(WARN)
+  F19 非有限数值与未展开占位符: 屏上、表格或备注中的 NaN/±Inf(可用 --allow-nan 豁免)及未展开的 {var} 格式串(FAIL);
+      以及当前页所用母版/版式组合对象里残留的"单击添加您的标题"等提示文字(FAIL)
+
+只覆盖上面这些格式和文字检查; 论证是否成立、数字是否有出处, 要靠出处核对和换一双眼睛的审阅。
+"""
+import argparse
+import re
+import sys
+from lxml import etree
+from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
+
+EMU_IN = 914400.0
+
+FONT_ALIASES = {
+    'microsoft yahei': '微软雅黑',
+    'microsoft yahei ui': '微软雅黑',
+    '微软雅黑': '微软雅黑',
+    'simsun': '宋体',
+    '宋体': '宋体',
+    'nsimsun': '宋体',
+    '新宋体': '宋体',
+    'simhei': '黑体',
+    '黑体': '黑体',
+    'noto sans cjk sc': '思源黑体',
+    'source han sans cn': '思源黑体',
+    '思源黑体': '思源黑体',
+    'arial': 'Arial',
+    'times new roman': 'Times New Roman',
+    'calibri': 'Calibri',
+    'helvetica': 'Helvetica',
+    'kaiti': '楷体',
+    '楷体': '楷体',
+    'stkaiti': '楷体',
+    'cambria math': 'Cambria Math',
+}
+
+DEFAULT_FONTS = ['微软雅黑', 'Arial', 'Times New Roman', '宋体', '思源黑体', 'Calibri']
+IGNORE_THEME_FONTS = {'+mn-ea', '+mn-lt', '+mn-cs', '+mj-ea', '+mj-lt', '+mj-cs', 'cambria math'}
+
+CITE_BAD_RE = re.compile(r'(截取|转载|CC[ -]BY|Fig\.?\s*\d|图\s*\d|et al\.,\s*\d{4}\s*,|'
+                         r'\d+\s*\(\d+\)\s*[:：]\s*\d+|doi[:.]|https?://)', re.I)
+SCREEN_BAD_RE = re.compile(r'(作者认为|作者解释|^注[:：])')
+EMOJI_RE = re.compile('[\U0001F300-\U0001FAFF\u2600-\u26FF\u2B50\u2B55]')
+SIGNIF_RE = re.compile(r'(显著|\bsignificant(ly)?\b)', re.I)
+STATS_RE = re.compile(r'(p\s*[<=≤]|统计|检验|置信|显著性水平|方差分析|statistic|\btest\b|confidence|ANOVA|t-test)', re.I)
+BUZZ_RE = re.compile(r'(赋能|破局|闭环|抓手|范式革新|深度融合|全方位|多维度|飞速发展|日新月异|'
+                     r'展望未来|持续深耕|助力|底层逻辑|颠覆性|一站式|全链路|'
+                     r'\bempower\w*|\bleverag\w*|\bsynerg\w*|cutting-edge|game-chang\w*|revolutioni[sz]\w*|'
+                     r'paradigm shift|\bseamless\w*|\bunlock\w*|\bdelve\w*|\bholistic\w*)', re.I)
+CITE_RE = re.compile(r"([A-Z][A-Za-z'’\-]+(?:\s+(?:et al\.|and|&)(?:\s+[A-Z][A-Za-z'’\-]+)?)?|[\u4e00-\u9fff]{2,8}?(?:等|和[\u4e00-\u9fff]{2,4})?)"
+                     r"\s*\((\d{4}[a-z]?(?:\s*,\s*\d{4}[a-z]?)*)(?:\s*,\s*p\.\s*\d+)?\)")
+RESIDUE_RE = re.compile(r'(示例甲|示例乙|Example et al\.|Shiyi et al\.|题名\[J\]|期刊名|Journal Name|Presenter Name|某某)')
+CITE_STYLE_RE = re.compile(r'(et al(?!\.)|et\. al|等人|[A-Z][a-z]+ et al\.,\s*\d{4})')
+LABEL_SENTENCE_RE = re.compile(r'^\s*[^:：\s]{2,8}[:：]\s*(\S.{14,})$')
+A_NS = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+KPI_NUM_RE = re.compile(r'^[≈~<>±]?\s*\d[\d.,]*\s*[%+×xX万亿元人家个项倍]?$')
+DIVIDER_KW_RE = re.compile(r'^(目录|汇报目录|汇报提纲|提纲|CONTENTS|Outline|谢谢.*|致谢|感谢.*|.*批评指正.*|Backup|The end!?|'
+                           r'Thank you.*|Thanks!?|Questions\??)$', re.I)
+BACKUP_NOTES_RE = re.compile(r'^\s*(\[≤ \d+:\d{2}\]\s*)?(备用|Backup)', re.I)
+PLACEHOLDER_RE = re.compile(r'(Title in here|Click to add|Lorem ipsum|单击此处添加|单击添加|点击此处添加|点击添加|输入标题)', re.I)
+NONFINITE_RE = re.compile(r'(?<![A-Za-z])(?:[+-]?nan(?![A-Za-z])|[+-]inf(?![A-Za-z])|(?<=[=≈≤≥(\s])inf(?![A-Za-z]))', re.I)
+UNEXPANDED_FMT_RE = re.compile(r'\{[A-Za-z_][A-Za-z0-9_]*(?::[^{}]+)?\}')
+CJK_RE = re.compile(r'[\u4e00-\u9fff]')
+EN_WORD_RE = re.compile(r'[A-Za-z0-9]+(?:[.\-/][A-Za-z0-9]+)*')
+
+
+def safe_shape_type(sh):
+    try:
+        return sh.shape_type
+    except Exception:
+        return None
+
+
+def iter_shapes(shapes):
+    for sh in shapes:
+        yield sh
+        if safe_shape_type(sh) == MSO_SHAPE_TYPE.GROUP:
+            yield from iter_shapes(sh.shapes)
+
+
+def normalize_font(name):
+    if not name:
+        return None
+    s = name.strip()
+    if s.lower() in IGNORE_THEME_FONTS:
+        return None
+    s = re.sub(r'\s+(Bold|Italic|Regular|Light|Medium|Semibold|Demibold|Heavy|Black|Thin)(\s+(Italic|Regular))?$', '', s, flags=re.I)
+    s = re.sub(r'\s+CN\s+(Regular|Bold|Medium|Light)$', '', s, flags=re.I)
+    key = s.lower()
+    return FONT_ALIASES.get(key, s)
+
+
+def run_fonts(run):
+    names = []
+    f = run.font
+    if f.name:
+        nf = normalize_font(f.name)
+        if nf:
+            names.append(nf)
+    rPr = run._r.find('{http://schemas.openxmlformats.org/drawingml/2006/main}rPr')
+    if rPr is not None:
+        for tag in ('latin', 'ea', 'cs'):
+            el = rPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}' + tag)
+            if el is not None and el.get('typeface'):
+                nf = normalize_font(el.get('typeface'))
+                if nf:
+                    names.append(nf)
+    return names
+
+
+def effective_words(text):
+    if not text:
+        return 0
+    cjk = len(CJK_RE.findall(text))
+    no_cjk = CJK_RE.sub(' ', text)
+    en = len(EN_WORD_RE.findall(no_cjk))
+    return cjk + en
+
+
+def is_line_on(sh):
+    try:
+        return sh.line.fill.type == 1
+    except Exception:
+        return False
+
+
+def is_fill_on(sh):
+    try:
+        return sh.fill.type == 1
+    except Exception:
+        return False
+
+
+def is_arrow_or_connector(sh):
+    st = safe_shape_type(sh)
+    if st == MSO_SHAPE_TYPE.LINE:
+        return True
+    nm = (sh.name or '').lower()
+    if 'arrow' in nm or '箭头' in nm or 'connector' in nm or '连接' in nm:
+        return True
+    try:
+        auto_t = str(sh.auto_shape_type)
+        if 'ARROW' in auto_t:
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def y_overlap_ratio(top1, h1, top2, h2):
+    ov = min(top1 + h1, top2 + h2) - max(top1, top2)
+    if ov <= 0 or min(h1, h2) <= 0:
+        return 0.0
+    return ov / min(h1, h2)
+
+
+def cluster_rects(rects, tol_in=0.08):
+    clusters = []
+    for w, h in rects:
+        placed = False
+        for cl in clusters:
+            cw, ch, cnt = cl[0], cl[1], cl[2]
+            if abs(w - cw) <= tol_in and abs(h - ch) <= tol_in:
+                cl[2] = cnt + 1
+                placed = True
+                break
+        if not placed:
+            clusters.append([w, h, 1])
+    return clusters
+
+
+CJK_WIDE_RE = re.compile(r'[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]')
+
+
+def _text_width_pt(text, size):
+    """Rough rendered width: CJK and full-width characters one em, other characters 0.55 em."""
+    wide = len(CJK_WIDE_RE.findall(text))
+    return (wide + 0.55 * (len(text) - wide)) * size
+
+
+def overlap_and_overflow(slide, warn):
+    """F14: text boxes that overlap each other, and text that needs more room than its box (an estimate)."""
+    boxes = []
+    for sh in iter_shapes(slide.shapes):
+        if not sh.has_text_frame or not sh.text_frame.text.strip() or sh.width is None:
+            continue
+        x, y, w, h = [(v or 0) / EMU_IN for v in (sh.left, sh.top, sh.width, sh.height)]
+        boxes.append((x, y, w, h, sh.text_frame.text.strip()[:16]))
+        tf = sh.text_frame
+        avail_w = w * 72 - ((tf.margin_left or 0) + (tf.margin_right or 0)) / 12700
+        need_h = 0.0
+        for p in tf.paragraphs:
+            size = next((r.font.size.pt for r in p.runs if r.font.size), None) or (p.font.size.pt if p.font.size else 18)
+            text = ''.join(r.text for r in p.runs)
+            width = _text_width_pt(text, size)
+            if tf.word_wrap is False:
+                if width > avail_w * 1.05:
+                    warn(f'文字比文本框宽(不换行): "{text[:16]}"')
+                lines = 1
+            else:
+                lines = max(1, -(-width // max(avail_w, 1)))
+            spacing = p.line_spacing if isinstance(p.line_spacing, float) else 1.0
+            need_h += lines * size * 1.2 * spacing + (p.space_after.pt if p.space_after else 0)
+        if need_h > h * 72 * 1.15 + 6:
+            warn(f'文字可能溢出文本框(约需 {need_h / 72:.2f} in, 框高 {h:.2f} in): "{tf.text.strip()[:16]}"')
+    for a in range(len(boxes)):
+        for b in range(a + 1, len(boxes)):
+            x1, y1, w1, h1, t1 = boxes[a]
+            x2, y2, w2, h2, t2 = boxes[b]
+            ix = min(x1 + w1, x2 + w2) - max(x1, x2)
+            iy = min(y1 + h1, y2 + h2) - max(y1, y2)
+            if ix > 0.05 and iy > 0.05 and ix * iy > 0.15 * min(w1 * h1, w2 * h2):
+                warn(f'文本框重叠: "{t1}" 与 "{t2}"')
+
+
+def _box_text_info(sh):
+    """(x, y, w, h, largest font size, paragraphs with text, has bullets) of a text box."""
+    tf = sh.text_frame
+    sizes = [r.font.size.pt for p in tf.paragraphs for r in p.runs if r.font.size]
+    paras = [p for p in tf.paragraphs if p.text.strip()]
+    bullets = any(p._p.find('.//' + A_NS + 'buChar') is not None for p in paras)
+    x, y, w, h = [(v or 0) / EMU_IN for v in (sh.left, sh.top, sh.width, sh.height)]
+    return x, y, w, h, max(sizes or [18]), paras, bullets
+
+
+def evidence_fill(slide, sw, sh_in):
+    """F17: share of the evidence area (between the header and the footer) covered by pictures, tables, filled
+    shapes and the estimated extent of text."""
+    y0, y1 = 1.7, sh_in - 0.55
+    total = 0.0
+    for sh in iter_shapes(slide.shapes):
+        if sh.width is None:
+            continue
+        x, y, w, h = [(v or 0) / EMU_IN for v in (sh.left, sh.top, sh.width, sh.height)]
+        st = safe_shape_type(sh)
+        if sh.has_text_frame and sh.text_frame.text.strip() and not (st == MSO_SHAPE_TYPE.AUTO_SHAPE and is_fill_on(sh)):
+            tf = sh.text_frame
+            widths, need_h = [], 0.0
+            for p in tf.paragraphs:
+                size = next((r.font.size.pt for r in p.runs if r.font.size), None) or 18
+                tw = _text_width_pt(''.join(r.text for r in p.runs), size) / 72
+                widths.append(min(tw, w))
+                need_h += max(1, -(-tw // max(w, 0.1))) * size * 1.3 / 72
+            w, h = max(widths), min(need_h, h)
+        elif not (st in (MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.TABLE) or getattr(sh, 'has_table', False)
+                  or (st == MSO_SHAPE_TYPE.AUTO_SHAPE and is_fill_on(sh))):
+            continue  # lines, outlines, empty boxes
+        if w > sw * 0.9 and h > sh_in * 0.9:  # full-page background
+            continue
+        total += max(0.0, min(x + w, sw - 0.5) - max(x, 0.5)) * max(0.0, min(y + h, y1) - max(y, y0))
+    return total / ((sw - 1.0) * (y1 - y0))
+
+
+def small_line_under_big(slide, fail, warn):
+    """F16: a short line of smaller type right under a large line and aligned with it: a subtitle or lead-in under
+    the headline, or a grey explanation under each outline entry or conclusion. Say it in the script instead."""
+    boxes = [_box_text_info(sh) for sh in iter_shapes(slide.shapes)
+             if sh.has_text_frame and sh.text_frame.text.strip() and sh.width is not None]
+    for x1, y1, w1, h1, s1, p1, _ in boxes:
+        if s1 < 24:
+            continue
+        for x2, y2, w2, h2, s2, p2, bul in boxes:
+            if bul or len(p2) != 1 or s2 > 0.85 * s1 or len(p2[0].text.strip()) > 60:
+                continue
+            aligned = abs(x1 - x2) < 0.3 or abs((x1 + w1 / 2) - (x2 + w2 / 2)) < 0.3
+            if aligned and -0.1 <= y2 - (y1 + h1) <= 0.35 and w2 >= 0.5 * w1:
+                (fail if y1 < 1.7 else warn)(f'大字下面配了一行小字说明("{p2[0].text.strip()[:20]}"): 删掉, 要说的写进讲稿')
+                return
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('pptx')
+    ap.add_argument('--fonts', nargs='*', default=DEFAULT_FONTS)
+    ap.add_argument('--allow-nan', action='store_true', help='豁免教学材料中有意出现的 NaN/Inf 文本')
+    a = ap.parse_args()
+    whitelist = {normalize_font(fn) or fn for fn in a.fonts}
+    try:
+        prs = Presentation(a.pptx)
+    except Exception as e:
+        print(f'无法打开文件: {e}')
+        return 2
+
+    sw_in = (prs.slide_width or 0) / EMU_IN
+    sh_in = (prs.slide_height or 0) / EMU_IN
+
+    fails, warns = [], []
+    if sw_in > 0 and sh_in > 0 and abs((sw_in / sh_in) - (16.0 / 9.0)) > 0.05:
+        warns.append(f'[全片] 画布比例为 {sw_in:.2f}×{sh_in:.2f} in ({sw_in/sh_in:.2f}), 建议使用 16:9 (13.33×7.5 in)')
+
+    all_fonts = {}
+    citations, ref_entries = {}, []
+    deck_text = ' '.join(sh.text_frame.text for sl in prs.slides for sh in iter_shapes(sl.shapes) if sh.has_text_frame)
+    en = len(CJK_RE.findall(deck_text)) < 0.5 * len(EN_WORD_RE.findall(CJK_RE.sub(' ', deck_text)))
+    words_warn, words_fail, head_max, head_min = (60, 120, 22, 4) if en else (100, 200, 36, 8)
+    unit = '词' if en else '字'
+    card_pages = {}
+    total_slides = len(prs.slides)
+
+    for i, s in enumerate(prs.slides, 1):
+        P = lambda msg: fails.append(f'[页{i}] {msg}')
+        W = lambda msg: warns.append(f'[页{i}] {msg}')
+
+        # Collect slide texts early to classify cover / divider / thanks / conclusion
+        slide_texts = []
+        for sh in iter_shapes(s.shapes):
+            if sh.has_text_frame:
+                t = sh.text_frame.text.strip()
+                if t:
+                    slide_texts.append(t)
+        joined_text = ' '.join(slide_texts)
+        is_cover = (i == 1)
+        is_toc_or_thanks = (
+            len(slide_texts) <= 14
+            and any(DIVIDER_KW_RE.match(t.strip()) for t in slide_texts)
+        )
+        full_fill = any(safe_shape_type(sh) == MSO_SHAPE_TYPE.AUTO_SHAPE and is_fill_on(sh)
+                        and (sh.width or 0) / EMU_IN > sw_in * 0.9 and (sh.height or 0) / EMU_IN > sh_in * 0.9
+                        for sh in s.shapes)
+        has_pic = any(safe_shape_type(sh) == MSO_SHAPE_TYPE.PICTURE for sh in s.shapes)
+        if full_fill and not has_pic and effective_words(joined_text) < 40:  # section divider or question page
+            is_toc_or_thanks = True
+        is_reference = any(t.strip().startswith(('参考文献', 'References')) for t in slide_texts)
+        if is_reference:
+            for sh in iter_shapes(s.shapes):
+                if sh.has_text_frame and 1.35 <= (sh.top or 0) / EMU_IN < sh_in - 0.85:
+                    ref_entries += [p.text.strip() for p in sh.text_frame.paragraphs if len(p.text.strip()) > 10]
+        else:
+            small_texts = [sh.text_frame.text.strip() for sh in iter_shapes(s.shapes) if sh.has_text_frame
+                           and sh.text_frame.text.strip() and max([r.font.size.pt for p in sh.text_frame.paragraphs
+                                                                   for r in p.runs if r.font.size] or [18]) <= 16]
+            for t in small_texts:  # citations sit in the footer or under a figure, in small type
+                for name, years in CITE_RE.findall(t):
+                    key = re.split(r'\s+|等|和', re.sub(r'^(据|数据|照片|来自|引自)', '', name.strip()))[0]
+                    for y in re.findall(r'\d{4}', years):
+                        citations.setdefault((key, y), set()).add(i)
+                if CITE_STYLE_RE.search(t):
+                    W(f'引用写法: 用 "et al."(带句点)、"等"(不写"等人")、"作者 (年份)": "{t[:30]}"')
+        head_texts = [sh.text_frame.text.strip() for sh in iter_shapes(s.shapes)
+                      if sh.has_text_frame and (sh.top or 0) / EMU_IN < 1.7]
+        is_conclusion = any(t in ('结论', '主要结论', '总结', '结论与展望', 'Conclusions', 'Conclusion', 'Summary')
+                            for t in head_texts)
+
+        # --- notes ---
+        notes = ''
+        if s.has_notes_slide and s.notes_slide.notes_text_frame is not None:
+            notes = s.notes_slide.notes_text_frame.text.strip()
+        is_backup = s._element.get('show') == '0' or bool(BACKUP_NOTES_RE.match(notes))
+        min_notes = 8 if (is_cover or is_toc_or_thanks or is_backup) else 30
+        if len(notes) < min_notes:
+            P(f'备注缺失或过短({len(notes)}字 <{min_notes}):需要可以照着讲的讲稿')
+        if not a.allow_nan and NONFINITE_RE.search(notes):
+            P(f'备注出现非有限数值(NaN/Inf): "{NONFINITE_RE.search(notes).group(0)}"')
+        if UNEXPANDED_FMT_RE.search(notes):
+            P(f'备注有未展开的格式占位符: "{UNEXPANDED_FMT_RE.search(notes).group(0)}"')
+
+        # Check non-placeholder shapes on the slide's active layout (e.g. grouped "单击添加您的标题")
+        for lsh in iter_shapes(s.slide_layout.shapes):
+            if getattr(lsh, 'is_placeholder', False) or not lsh.has_text_frame:
+                continue
+            lt = lsh.text_frame.text.strip()
+            if lt and PLACEHOLDER_RE.search(lt):
+                P(f'所用版式({s.slide_layout.name})残留提示文字: "{lt[:24]}"')
+                break
+
+        # --- per-slide scans ---
+        body_words = 0
+        non_header_words = 0
+        big_title = False
+        pics = 0
+        tables = 0
+        connectors = 0
+        rects_for_grid = []
+        narrow_vbars = []
+        box_candidates = []
+        small_body_sizes = {}
+        header_titles = []
+        oob_reported = False
+
+        def scan_text_frame(tf, top_in, is_table=False):
+            nonlocal body_words, non_header_words, big_title
+            txt = tf.text.strip()
+            if not txt:
+                return
+            if PLACEHOLDER_RE.search(txt):
+                P(f'模板占位符未删除: "{txt[:24]}"')
+            if not a.allow_nan and NONFINITE_RE.search(txt):
+                P(f'屏上出现非有限数值(NaN/Inf): "{txt[:30]}"')
+            if UNEXPANDED_FMT_RE.search(txt):
+                P(f'屏上有未展开的格式占位符: "{UNEXPANDED_FMT_RE.search(txt).group(0)}"')
+            if SCREEN_BAD_RE.search(txt):
+                W(f'屏上不写"作者认为/作者解释/注：", 直接陈述: "{txt[:24]}"')
+
+            is_footer_zone = (top_in >= sh_in - 0.85)
+            is_header_zone = (top_in < 1.35)
+
+            w_cnt = effective_words(txt)
+            if is_footer_zone and not is_table and CITE_BAD_RE.search(txt):
+                W(f'页脚引用只写"作者 (年份)", 期刊/图号/改自/许可记在说明里: "{txt[:40]}"')
+            if not is_footer_zone:
+                body_words += w_cnt
+            if not is_footer_zone and not is_header_zone:
+                non_header_words += w_cnt
+
+            for p in tf.paragraphs:
+                p_sz = p.font.size.pt if p.font.size else None
+                for r in p.runs:
+                    r_txt = r.text.strip()
+                    if not r_txt:
+                        continue
+                    for fn in run_fonts(r):
+                        all_fonts[fn] = all_fonts.get(fn, 0) + 1
+                    sz = r.font.size.pt if r.font.size else p_sz
+                    if not sz:
+                        continue
+                    if sz >= 20 and top_in < 1.7:
+                        big_title = True
+                        header_titles.append((sz, txt))
+
+                    # AI KPI big-number check on content slides
+                    if not is_cover and sz >= 28 and KPI_NUM_RE.match(r_txt):
+                        is_section_idx = (
+                            re.match(r'^0?[1-9]\d?$', r_txt)
+                            and (is_toc_or_thanks or is_conclusion or top_in < 1.5)
+                        )
+                        if not is_section_idx:
+                            P(f'禁用大数字 KPI 贴片 ({sz:.0f}pt): "{r_txt}" — 请将核心数字嵌入论点句、图表或三线表中')
+
+                    # Zone-aware font size check
+                    if is_footer_zone:
+                        if sz < 10:
+                            P(f'页脚字号过小 {sz:.1f}pt (<10pt): "{r_txt[:18]}"')
+                    elif is_header_zone or is_table:
+                        if sz < 12:
+                            P(f'字号过小 {sz:.1f}pt (<12pt): "{r_txt[:18]}"')
+                        elif is_table and sz < 16:
+                            small_body_sizes[sz] = small_body_sizes.get(sz, 0) + 1
+                    elif sz < 12:
+                        P(f'正文字号过小 {sz:.1f}pt (<12pt): "{r_txt[:18]}"')
+                    elif sz < 20:
+                        # 16-19 pt is fine for short labels on figures and figure captions
+                        is_label_like = sz >= 16 and (len(r_txt) <= 20 or '图' in txt or 'Fig' in txt)
+                        if not is_label_like:
+                            small_body_sizes[sz] = small_body_sizes.get(sz, 0) + 1
+
+        for sh in iter_shapes(s.shapes):
+            st = safe_shape_type(sh)
+            left_in = (sh.left or 0) / EMU_IN
+            top_in = (sh.top or 0) / EMU_IN
+            w_in = (sh.width or 0) / EMU_IN
+            h_in = (sh.height or 0) / EMU_IN
+
+            # Out-of-bounds check (ignore full-bleed cover backgrounds)
+            if not oob_reported and not (is_cover and w_in >= sw_in * 0.9 and h_in >= sh_in * 0.9):
+                if (sh.has_text_frame or st == MSO_SHAPE_TYPE.PICTURE or sh.has_table):
+                    if left_in < -0.02 or top_in < -0.02 or (left_in + w_in) > sw_in + 0.02 or (top_in + h_in) > sh_in + 0.02:
+                        P(f'元素超出画布: {sh.name} ({left_in:.2f}, {top_in:.2f}, {w_in:.2f}×{h_in:.2f}in)')
+                        oob_reported = True
+
+            if st == MSO_SHAPE_TYPE.PICTURE:
+                pics += 1
+                try:
+                    iw, ih = sh.image.size
+                    cl = getattr(sh, 'crop_left', 0.0) or 0.0
+                    cr = getattr(sh, 'crop_right', 0.0) or 0.0
+                    ct = getattr(sh, 'crop_top', 0.0) or 0.0
+                    cb = getattr(sh, 'crop_bottom', 0.0) or 0.0
+                    eff_iw = iw * max(0.05, 1.0 - cl - cr)
+                    eff_ih = ih * max(0.05, 1.0 - ct - cb)
+                    if eff_iw > 0 and eff_ih > 0 and w_in > 0.2 and h_in > 0.2:
+                        nat_ratio = eff_iw / eff_ih
+                        box_ratio = w_in / h_in
+                        distortion = abs(box_ratio - nat_ratio) / nat_ratio
+                        if distortion > 0.08:
+                            P(f'图片拉伸变形(比例误差 {distortion*100:.0f}%): {sh.name}')
+                except Exception:
+                    pass
+
+            if sh.has_table:
+                tables += 1
+                for row in sh.table.rows:
+                    for cell in row.cells:
+                        if cell.text_frame:
+                            scan_text_frame(cell.text_frame, top_in, is_table=True)
+
+            if sh.has_text_frame:
+                scan_text_frame(sh.text_frame, top_in, is_table=False)
+
+            if is_arrow_or_connector(sh):
+                connectors += 1
+
+            # Geometry & AI style detection
+            if st in (MSO_SHAPE_TYPE.AUTO_SHAPE, MSO_SHAPE_TYPE.LINE, MSO_SHAPE_TYPE.TEXT_BOX):
+                line_on = is_line_on(sh)
+                fill_on = is_fill_on(sh)
+                lw = 0.0
+                try:
+                    lw = sh.line.width.pt if (sh.line and sh.line.width) else 0.0
+                except Exception:
+                    pass
+
+                # F1: Body-splitting hairlines (exempt top header divider line)
+                is_header_divider = (top_in < 1.35 and h_in < 0.08 and w_in > 2.0)
+                if st in (MSO_SHAPE_TYPE.AUTO_SHAPE, MSO_SHAPE_TYPE.LINE) and not is_header_divider:
+                    if line_on and 0 < lw < 1.0 and max(w_in, h_in) > 2.0:
+                        P(f'禁用正文细线分割线(描边 {lw:.1f}pt, {max(w_in, h_in):.1f}in): {sh.name}')
+
+                # Collect vertical bars & right-side boxes for F2
+                if st in (MSO_SHAPE_TYPE.AUTO_SHAPE, MSO_SHAPE_TYPE.LINE) and not is_cover:
+                    is_vbar = (
+                        w_in < 0.25 and h_in > 0.5
+                        and (fill_on or (line_on and lw >= 2.5))
+                        and 'arrow' not in (sh.name or '').lower()
+                        and '箭头' not in (sh.name or '')
+                    )
+                    if is_vbar:
+                        narrow_vbars.append((left_in, top_in, w_in, h_in, sh.name))
+
+                if (fill_on or line_on) and w_in > 1.2 and h_in > 0.5:
+                    box_candidates.append((left_in, top_in, w_in, h_in, sh.name, fill_on))
+
+                if st == MSO_SHAPE_TYPE.AUTO_SHAPE and fill_on and 1.0 < w_in < 7.0 and 0.8 < h_in < 4.5 and not is_arrow_or_connector(sh):
+                    rects_for_grid.append((w_in, h_in))
+
+        # F2: Check left thick bar + right box pairs
+        f2_hit = False
+        for bl, bt, bw, bh, bname in narrow_vbars:
+            b_right = bl + bw
+            for rl, rt, rw, rh, rname, _ in box_candidates:
+                if rname == bname:
+                    continue
+                if -0.15 <= (rl - b_right) <= 0.25 and y_overlap_ratio(bt, bh, rt, rh) >= 0.6:
+                    P(f'禁用"左粗实线/竖条 + 右矩形框"AI 卡片样式: {bname} + {rname}')
+                    f2_hit = True
+                    break
+            if not f2_hit and bw < 0.20 and bh > 0.8:
+                P(f'疑似"左粗竖条"装饰样式: {bname} ({bw:.2f}×{bh:.2f}in)')
+
+        # F3: card layout on this page (flowcharts with >=2 connectors/arrows excluded); judged across pages below
+        card_pages[i] = connectors < 2 and any(cnt >= 3 for _, _, cnt in cluster_rects(rects_for_grid, tol_in=0.08))
+
+        # F11: the headline is the page's assertion: one sentence, at most two lines
+        if not is_cover and not is_toc_or_thanks and not is_reference and header_titles:
+            head = max(header_titles, key=lambda t: t[0])[1]
+            n = effective_words(head)
+            if n > head_max:
+                W(f'标题论断偏长({n}{unit}), 超过两行; 压成一句: "{head[:30]}"')
+            elif n < head_min and not is_backup:
+                W(f'标题像话题词("{head}"), 写成一句说出本页结论的论断')
+
+        # F13: AI look
+        paras, labels, sentences = [], [], []
+        for sh in iter_shapes(s.shapes):
+            if not sh.has_text_frame or not sh.text_frame.text.strip():
+                continue
+            top = (sh.top or 0) / EMU_IN
+            if top < 1.35 or top >= sh_in - 0.85:
+                continue
+            tf = sh.text_frame
+            paras += [p.text.strip() for p in tf.paragraphs if p.text.strip()]
+            t = tf.text.strip()
+            n = effective_words(t)
+            bold = any(r.font.bold for p in tf.paragraphs for r in p.runs)
+            if n <= 8 and bold and not t.isdigit():
+                labels.append(t)
+            elif 15 <= n <= 45:
+                sentences.append(n)
+        screen = ' '.join(slide_texts)
+        if EMOJI_RE.search(screen):
+            P(f'屏上有 emoji/装饰符号: {"".join(sorted(set(EMOJI_RE.findall(screen))))}')
+        buzz = sorted(set(BUZZ_RE.findall(screen + ' ' + notes)))
+        if buzz:
+            W(f'空话套话(屏上或讲稿): {"、".join(buzz)}; 写具体对象、数字和关系')
+        if SIGNIF_RE.search(screen + notes) and not STATS_RE.search(screen + notes):
+            W('用了"显著"但本页没有统计检验(p 值、检验方法); 没做检验就写具体数字')
+        overlap_and_overflow(s, W)
+        if not is_cover and not is_reference:
+            small_line_under_big(s, P, W)
+        if not (is_cover or is_toc_or_thanks or is_reference or is_conclusion or is_backup):
+            fill = evidence_fill(s, sw_in, sh_in)
+            if fill < 0.40:
+                W(f'证据区偏空(图、表、文字只占约 {fill:.0%}): 放大图, 或加分图 (a)(b)、数据表、带数字的要点')
+        pattern = [LABEL_SENTENCE_RE.match(t).group(1) for t in paras if LABEL_SENTENCE_RE.match(t)]
+        lengths = [effective_words(t) for t in pattern] or sentences
+        symmetric = len(pattern) >= 3 or (len(labels) >= 3 and len(sentences) >= 3)
+        if symmetric and max(lengths) <= 1.4 * min(lengths):
+            W('要点是"短标签：长短相近的整句"对称排比, 像 AI 模板; 改成短词、数值对比、箭头关系')
+        xml = s._element if not (is_cover or is_toc_or_thanks) else etree.Element('none')  # template pages exempt
+        pic_tag = '{http://schemas.openxmlformats.org/presentationml/2006/main}pic'
+        grads = [g for g in xml.iter(A_NS + 'gradFill') if not any(a.tag == pic_tag for a in g.iterancestors())]
+        if grads:
+            W(f'有渐变填充 {len(grads)} 处: 学术汇报用纯色')
+        shadows = list(xml.iter(A_NS + 'outerShdw'))
+        if shadows:
+            W(f'有阴影 {len(shadows)} 处: 学术汇报不用阴影')
+        if not is_cover and not is_toc_or_thanks:
+            for sh in s.shapes:
+                if safe_shape_type(sh) == MSO_SHAPE_TYPE.AUTO_SHAPE and (sh.width or 0) / EMU_IN > sw_in * 0.9 \
+                        and (sh.height or 0) / EMU_IN > sh_in * 0.9 and is_fill_on(sh):
+                    try:
+                        c = sh.fill.fore_color.rgb
+                    except Exception:
+                        continue
+                    if 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] < 80:
+                        W('内容页是深色底: 学术汇报用白底')
+                    break
+
+        # F5: Image-only vs Text-wall balance
+        if not is_cover and not is_toc_or_thanks and not is_backup:
+            if pics >= 1 and not big_title and non_header_words < 4:
+                P('内容页只有图片, 没有标题论断也没有任何文字: 补一句说出结论的标题')
+            elif pics == 0 and tables == 0 and connectors < 2 and non_header_words > 120 and not is_conclusion:
+                W(f'纯文字堆砌风险(主体 {non_header_words} 词且无图/表), 建议图文结合或转为三线表/流程图')
+
+        if is_reference:  # reference lists may use 12-13 pt and many words
+            small_body_sizes.clear()
+            body_words = 0
+        for sz, n in sorted(small_body_sizes.items()):
+            W(f'正文字号偏小 {sz:.1f}pt ×{n} 处(补充文字 24pt, 下限 20pt; 图上标签、表格下限 16pt)')
+
+        if is_cover:  # title, presenter, affiliation, venue are not body text
+            body_words = 0
+        if is_conclusion:  # the conclusion page sums up the talk: half as many words again
+            body_words = int(body_words / 1.5)
+        if body_words > words_fail:
+            P(f'文字过多({body_words}{unit} >{words_fail}): 删减、拆页或移进讲稿')
+        elif body_words > words_warn:
+            W(f'文字偏多({body_words}{unit} >{words_warn}): 标题论断以外只留约 3 条短语, 其余写进讲稿')
+
+        if not big_title and not is_cover and body_words > 30:
+            W('未在页眉区找到 ≥20pt 的页标题——确认标题是固定锚点且足够醒目')
+
+    # F15: on-screen citations <-> reference list
+    if citations and not ref_entries:
+        warns.append('[全片] 屏上有引用, 但没有参考文献页')
+    def cited_in(key, year, entry):
+        """The author's name in the author part of the entry (before the year), as a whole word for Latin names."""
+        if year not in entry:
+            return False
+        head = entry.split(year)[0]
+        if re.match(r'[A-Za-z]', key):
+            return re.search(r'(?<![A-Za-z])' + re.escape(key) + r'(?![A-Za-z])', head) is not None
+        return key in head
+
+    for (key, year), pages in sorted(citations.items(), key=lambda kv: min(kv[1])):
+        if ref_entries and not any(cited_in(key, year, e) for e in ref_entries):
+            warns.append(f'[页{",".join(map(str, sorted(pages)))}] 引用 {key} ({year}) 不在参考文献页里')
+    for e in ref_entries:
+        if citations and not any(cited_in(key, year, e) for key, year in citations):
+            warns.append(f'[参考文献] 没有在屏上引用过: "{e[:40]}"')
+
+    residue = sorted(set(RESIDUE_RE.findall(deck_text)))
+    if residue:
+        warns.append(f'[全片] 有示例脚本的占位内容: {"、".join(residue)}; 换成真实内容(示例本身可忽略)')
+
+    run = []
+    for i in range(1, total_slides + 2):
+        if card_pages.get(i):
+            run.append(i)
+            continue
+        if len(run) >= 3:
+            fails.append(f'[页{run[0]}–{run[-1]}] 连续 {len(run)} 页都是卡片构图: 换成大图加标注、对比图、表格或流程图')
+        run = []
+
+    if len(all_fonts) > 3:
+        top = sorted(all_fonts.items(), key=lambda x: -x[1])[:8]
+        fails.append(f'[全片] 归一化字体族 {len(all_fonts)} 种(>3): {top}')
+    for fn in sorted(all_fonts):
+        if fn not in whitelist:
+            warns.append(f'[全片] 字体不在白名单: {fn}')
+
+    print(f'== audit: {a.pptx}')
+    print(f'页数: {total_slides}  画布: {sw_in:.2f}×{sh_in:.2f}in  归一化字体: {sorted(all_fonts)}')
+    print(f'\n--- FAIL ({len(fails)})')
+    for m in fails:
+        print('  ✗', m)
+    print(f'--- WARN ({len(warns)})')
+    for m in warns[:40]:
+        print('  ⚠', m)
+    if len(warns) > 40:
+        print(f'  ... 另有 {len(warns) - 40} 条 WARN 已省略')
+    print('\n结论:', '未通过,修复 FAIL 后重跑' if fails else ('通过(注意 WARN)' if warns else '全部通过'))
+    return 1 if fails else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

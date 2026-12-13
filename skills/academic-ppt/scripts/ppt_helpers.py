@@ -1,0 +1,753 @@
+#!/usr/bin/env python3
+"""ppt_helpers.py — python-pptx building blocks for academic talks (16:9, white background).
+
+Page anatomy (inches, 13.333 x 7.5), assertion-evidence layout, see references/design-and-figures.md:
+  0.22-0.60  kicker: section chip and the part's name (16 pt, accent colour); step bar or logo top right
+  0.72-1.62  headline: the page's assertion, one sentence of at most two lines (28 pt bold)
+  1.75-6.90  evidence: figures (often two or three panels), table, flowchart or formula; text only for what
+             the evidence does not show (TOP, BOTTOM)
+  7.02       footer: citations "Author (Year)" (12 pt grey) and page number
+
+Usage:
+    import sys; sys.path.insert(0, "<skill-dir>/scripts")
+    import ppt_helpers as H
+    H.configure(accent="00552D", fig_dir="figures")
+    prs = H.new_presentation()                       # or H.new_presentation("school_template.pptx")
+    s = H.content_slide(prs, "一、研究背景", "一句话论断：本页的结论", "Zheng et al. (2022)", notes)
+    fig = H.add_picture_fit(s, "fig01", 0.45, H.TOP, 7.9, 4.7, ha="l")
+    H.add_mark(s, fig, 0.40, 0.30, 0.62, 0.55)        # box on the figure, in fractions of the figure
+    prs.save("talk.pptx")
+"""
+import os
+import re
+
+from lxml import etree
+from PIL import Image
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.util import Emu, Pt
+
+W, H = 13.333, 7.5
+TOP, BOTTOM = 1.75, 6.9
+HEADLINE_PT = 28
+EMU_IN = 914400
+
+THEME = {
+    "accent": "00552D",    # main colour: rule, subtitle, conclusion, table rules
+    "accent2": "C55A11",   # second colour: key step, difficulty, marks on figures
+    "pale": "EAF3EE",      # light tint: term blocks, table header
+    "ink": "1F1F1F",       # body text
+    "muted": "5F6B7A",     # footer, secondary text
+    "latin": "Microsoft YaHei",  # English name: the Chinese name makes bold symbols fall back to another font
+    "ea": "微软雅黑",
+    "fig_dir": ".",
+    "lang": "zh",          # "en" for English talks: Arial and English labels on the special pages
+    "layout": None,        # content slide layout (name or index from inspect_template.py; None: Blank/空白/plainest)
+    "blank_layout": None,  # cover/outline/section/question layout (None: Blank/空白/plainest, never content layout)
+    "header_top": 0.22,    # top of the kicker (in); raise to clear a template's top banner (also updates TOP)
+    "footer_y": 7.02,      # top of the footer (in); lower to clear a template's bottom bar (also updates BOTTOM)
+}
+FONTS = {"zh": {"latin": "Microsoft YaHei", "ea": "微软雅黑"}, "en": {"latin": "Arial", "ea": "Arial"}}
+
+LABELS = {
+    "zh": {"outline": "汇报提纲", "numerals": "一二三四五六", "end": "敬请批评指正",
+           "backup": "备用", "refs": "参考文献", "backup_note": "备用页，不计入时长。", "conclusions": "结论"},
+    "en": {"outline": "Outline", "numerals": "123456", "end": "Thank you — questions welcome",
+           "backup": "Backup", "refs": "References", "backup_note": "Backup slide, not timed.",
+           "conclusions": "Conclusions"},
+}
+
+
+def configure(**kw):
+    """Override THEME entries, e.g. configure(accent="1C3D5A", fig_dir="figures").
+    configure(lang="en") switches to an English talk: Arial for all text unless fonts are given; lang="zh" switches
+    back to Microsoft YaHei. configure(layout=5, header_top=1.0, footer_y=6.84) adapts content slides to a school
+    template's free band (also updates TOP and BOTTOM)."""
+    global TOP, BOTTOM
+    unknown = set(kw) - set(THEME)
+    if unknown:
+        raise KeyError(f"unknown theme keys: {sorted(unknown)}")
+    if "lang" in kw:
+        kw = {**FONTS[kw["lang"]], **kw}
+    THEME.update(kw)
+    TOP = round(THEME["header_top"] + 1.53, 2)
+    BOTTOM = round(THEME["footer_y"] - 0.12, 2)
+
+
+def label(key):
+    return LABELS[THEME["lang"]][key]
+
+
+def I(v):
+    return Emu(int(round(v * EMU_IN)))
+
+
+def rgb(hex_color):
+    return RGBColor.from_string(hex_color)
+
+
+# ---------------------------------------------------------------- deck and slides
+_LAYOUT_PROMPT_RE = re.compile(r"(Title in here|Click to add|Lorem ipsum|单击此处添加|单击添加|点击此处添加|点击添加)", re.I)
+
+
+def _strip_layout_prompts(prs):
+    """Clear dummy prompt text (e.g. '单击添加您的标题') hidden inside non-placeholder group shapes of a template's
+    layouts, while keeping decorative shapes, logos and banners intact."""
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
+
+    def walk(shapes):
+        for sh in shapes:
+            if sh.shape_type == MSO_SHAPE_TYPE.GROUP:
+                walk(sh.shapes)
+            elif not getattr(sh, "is_placeholder", False) and sh.has_text_frame:
+                if _LAYOUT_PROMPT_RE.search(sh.text_frame.text.strip()):
+                    for p in sh.text_frame.paragraphs:
+                        for r in p.runs:
+                            r.text = ""
+
+    for lo in prs.slide_layouts:
+        walk(lo.shapes)
+
+
+def new_presentation(template=None, clean_prompts=True):
+    """Blank 16:9 deck, or a school/company template with its existing slides (and its slide sections, which would
+    point at the removed slides and make PowerPoint ask to repair the file) removed. When clean_prompts=True,
+    dummy prompt text inside non-placeholder layout groups (e.g. '单击添加您的标题') is cleared automatically.
+    Run inspect_template.py first to see the template's layouts and where its decorations sit."""
+    _SECTION["number"] = None
+    prs = Presentation(template) if template else Presentation()
+    if template:
+        sld_ids = prs.slides._sldIdLst
+        for sld_id in list(sld_ids):
+            prs.part.drop_rel(sld_id.rId)
+            sld_ids.remove(sld_id)
+        for sect in prs.part._element.findall(".//{http://schemas.microsoft.com/office/powerpoint/2010/main}sectionLst"):
+            sect.getparent().remove(sect)
+        if clean_prompts:
+            _strip_layout_prompts(prs)
+    else:
+        prs.slide_width, prs.slide_height = I(W), I(H)
+    return prs
+
+
+_CONTENT_LAYOUT = object()
+
+
+def _pick_layout(prs, spec):
+    layouts = list(prs.slide_layouts)
+    if isinstance(spec, int):
+        if not 0 <= spec < len(layouts):
+            raise IndexError(f"layout index {spec} out of range (0..{len(layouts) - 1})")
+        return layouts[spec]
+    if spec is not None:
+        for lo in layouts:
+            if lo.name == spec:
+                return lo
+        avail = ", ".join(f"[{i}] {lo.name!r}" for i, lo in enumerate(layouts))
+        raise KeyError(f"layout {spec!r} not found; available: {avail}")
+    for name in ("Blank", "空白"):
+        for lo in layouts:
+            if lo.name == name:
+                return lo
+    return min(layouts, key=lambda lo: (len(lo.placeholders), len(lo.shapes)))
+
+
+def add_blank_slide(prs, layout=_CONTENT_LAYOUT):
+    """Slide on `layout` (defaults to THEME["layout"]; special full-bleed pages pass THEME["blank_layout"]).
+    Accepts a layout name or integer index from inspect_template.py; None picks Blank/空白 or the plainest layout.
+    Placeholders are removed: every page element is placed by the helpers."""
+    spec = THEME["layout"] if layout is _CONTENT_LAYOUT else layout
+    s = prs.slides.add_slide(_pick_layout(prs, spec))
+    for ph in list(s.placeholders):
+        ph._element.getparent().remove(ph._element)
+    return s
+
+
+def set_notes(slide, text):
+    slide.notes_slide.notes_text_frame.text = text
+
+
+# ---------------------------------------------------------------- text
+def set_run_font(run, size, bold=False, color=None, italic=False):
+    """Size, weight, colour; Latin text in THEME["latin"], East Asian text in THEME["ea"]."""
+    f = run.font
+    f.size, f.bold, f.italic, f.name = Pt(size), bold, italic, THEME["latin"]
+    f.color.rgb = rgb(color or THEME["ink"])
+    rpr = run._r.get_or_add_rPr()
+    for tag in ("a:ea", "a:cs"):
+        el = rpr.find(qn(tag))
+        if el is None:
+            el = etree.SubElement(rpr, qn(tag))
+        el.set("typeface", THEME["ea"])
+
+
+_UNIT_RE = re.compile(r"(\d)[ \u2009](?=(°|[A-Za-zµΩ℃]{1,4}\b))")
+_UNIT_CJK_RE = re.compile(r"(\d\u00a0(?:°C|°|[A-Za-zµΩ℃]{1,4})) (?=[\u4e00-\u9fff])")
+_PERCENT_RE = re.compile(r"(?<=\d)[ \u2009](?=[%‰])")
+_CJK_DIGIT_RE = re.compile(r"(?<=[\u4e00-\u9fff]) (?=[\d.]+)|(?<=\d) (?=[\u4e00-\u9fff])")
+_WIDE_RE = re.compile(r"[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]")
+
+
+def keep_units(text):
+    """Chinese number typesetting: no space between a number (or number+unit) and a Chinese character
+    ("12个公园", "按0.3 °C阈值", as in Chinese journals) or before "%"; a no-break space between a number and a
+    unit symbol ("350 m", "2.6 °C"), so a value never splits across lines."""
+    text = _PERCENT_RE.sub("", _CJK_DIGIT_RE.sub("", text))
+    text = _UNIT_RE.sub("\\1\u00a0", text)
+    return _UNIT_CJK_RE.sub("\\1", text)
+
+
+def text_width(text, size):
+    """Rough rendered width in inches: CJK and full-width characters one em, others 0.55 em."""
+    wide = len(_WIDE_RE.findall(text))
+    return (wide + 0.55 * (len(text) - wide)) * size / 72
+
+
+def split_two_lines(text, size, width):
+    """A headline too long for one line, broken at the punctuation closest to its middle where both halves fit on
+    one line each (else left to wrap by itself)."""
+    width *= 0.95  # the estimate is rough: keep a margin so a borderline line does not wrap by itself
+    if text_width(text, size) <= width:
+        return [text]
+    cuts = [m.end() for m in re.finditer(r"[，,；;：:]\s*|\s—\s", text)]
+    if not cuts:
+        return [text]
+    fits = [c for c in cuts if max(text_width(text[:c], size), text_width(text[c:], size)) <= width]
+    if not fits:  # no break where both halves fit on a line: let the text wrap by itself
+        return [text]
+    k = min(fits, key=lambda c: abs(c - len(text) * 0.58))  # slightly prefer a longer first line over a short stub
+    return [text[:k].rstrip(), text[k:].strip()]
+
+
+def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align="l", anchor="t",
+                spacing=1.25, bullets=False, after=0, wrap=True):
+    """paras: list of str, or of [(text, {size, bold, color, italic, sub, sup})] for mixed runs in one paragraph.
+    Numbers keep their units on the same line."""
+    tb = slide.shapes.add_textbox(I(x), I(y), I(w), I(h))
+    tf = tb.text_frame
+    tf.word_wrap = wrap
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.vertical_anchor = {"t": MSO_ANCHOR.TOP, "m": MSO_ANCHOR.MIDDLE, "b": MSO_ANCHOR.BOTTOM}[anchor]
+    if isinstance(paras, str):
+        paras = [paras]
+    for k, para in enumerate(paras):
+        p = tf.paragraphs[0] if k == 0 else tf.add_paragraph()
+        p.alignment = {"l": PP_ALIGN.LEFT, "c": PP_ALIGN.CENTER, "r": PP_ALIGN.RIGHT}[align]
+        p.line_spacing = spacing
+        if after:
+            p.space_after = Pt(after)
+        if bullets:
+            if not after:
+                p.space_after = Pt(size * 0.6)
+            ppr = p._p.get_or_add_pPr()
+            ppr.set("marL", str(int(0.28 * EMU_IN)))
+            ppr.set("indent", str(-int(0.28 * EMU_IN)))
+            etree.SubElement(ppr, qn("a:buFont")).set("typeface", THEME["latin"])  # else LibreOffice uses OpenSymbol
+            etree.SubElement(ppr, qn("a:buChar")).set("char", "•")
+        for text, st in ([(para, {})] if isinstance(para, str) else para):
+            r = p.add_run()
+            r.text = keep_units(text)
+            set_run_font(r, st.get("size", size), st.get("bold", bold), st.get("color", color), st.get("italic", False))
+            if st.get("sub") or st.get("sup"):
+                r._r.get_or_add_rPr().set("baseline", "-25000" if st.get("sub") else "30000")
+    return tb
+
+
+# ---------------------------------------------------------------- shapes
+def add_box(slide, x, y, w, h, fill=None, line=None, line_pt=1.25, shape=MSO_SHAPE.RECTANGLE, radius=None, alpha=None):
+    """Flat shape without shadow. fill=None leaves it unfilled; line=None leaves it without outline."""
+    s = slide.shapes.add_shape(shape, I(x), I(y), I(w), I(h))
+    if fill:
+        s.fill.solid()
+        s.fill.fore_color.rgb = rgb(fill)
+    else:
+        s.fill.background()
+    if line:
+        s.line.color.rgb = rgb(line)
+        s.line.width = Pt(line_pt)
+    else:
+        s.line.fill.background()
+    _drop_style(s)
+    if shape == MSO_SHAPE.ROUNDED_RECTANGLE:
+        s.adjustments[0] = 0.15 if radius is None else radius
+    if alpha is not None and fill:
+        clr = s._element.spPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
+        etree.SubElement(clr, qn("a:alpha")).set("val", str(int(alpha * 100000)))
+    return s
+
+
+def shape_text(shape, text, size, color="FFFFFF", bold=True, align="c", fit=False):
+    """Text inside a shape, centred vertically; text may be a list of lines. fit=True keeps a single line by
+    lowering the size until it fits the shape's width."""
+    tf = shape.text_frame
+    tf.margin_left = tf.margin_right = Emu(int(0.06 * EMU_IN))
+    tf.margin_top = tf.margin_bottom = 0
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf.word_wrap = not fit
+    if fit:
+        avail = shape.width / EMU_IN - 0.2
+        longest = max(text if isinstance(text, list) else [text], key=len)
+        while size > 12 and text_width(longest, size) * (1.08 if bold else 1.0) > avail:
+            size -= 1
+    for k, ln in enumerate(text if isinstance(text, list) else [text]):
+        p = tf.paragraphs[0] if k == 0 else tf.add_paragraph()
+        p.alignment = {"l": PP_ALIGN.LEFT, "c": PP_ALIGN.CENTER}[align]
+        r = p.add_run()
+        r.text = keep_units(ln)
+        set_run_font(r, size, bold, color)
+
+
+def _drop_style(shape):
+    """Remove the theme style reference python-pptx gives new shapes: LibreOffice draws its theme shadow even when
+    the shadow is switched off, so fill and line are set explicitly and nothing is inherited."""
+    style = shape._element.find(qn("p:style"))
+    if style is not None:
+        shape._element.remove(style)
+
+
+def add_line(slide, x0, y0, x1, y1, color=None, width=1.5):
+    c = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, I(x0), I(y0), I(x1), I(y1))
+    c.line.color.rgb = rgb(color or THEME["muted"])
+    c.line.width = Pt(width)
+    _drop_style(c)
+    return c
+
+
+def add_arrow(slide, x0, y0, x1, y1, color=None, width=2.5):
+    c = add_line(slide, x0, y0, x1, y1, color or THEME["accent"], width)
+    etree.SubElement(c.line._get_or_add_ln(), qn("a:tailEnd")).set("type", "triangle")
+    return c
+
+
+def add_term(slide, x, y, w, head, text, head_w=2.2, h=1.05, size=24, color=None):
+    """Term block: the term on a light tint on the left, its explanation (str or list) on the right.
+    Fine for a few pages; do not make it the layout of every page. Keep explanations short (a phrase, a number,
+    an arrow) and let their lengths differ: rows of "label: one 30-character sentence" read as AI-made."""
+    tag = add_box(slide, x, y, head_w, h, THEME["pale"], shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.12)
+    shape_text(tag, head, 22, color=color or THEME["accent"], fit=True)
+    add_textbox(slide, x + head_w + 0.2, y, w - head_w - 0.2, h, text, size=size, anchor="m", spacing=1.1)
+
+
+# ---------------------------------------------------------------- page template
+def _kicker(slide, kicker, section=None):
+    """Section number on a small accent chip, then the part's name: the one fixed mark on every content page."""
+    x, y = 0.50, THEME["header_top"]
+    if section:
+        chip = add_box(slide, x, y, 0.44, 0.38, THEME["accent"], shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.18)
+        shape_text(chip, str(section), 16)
+        x += 0.58
+    add_textbox(slide, x, y, 6.4, 0.38, kicker, size=16, bold=True, color=THEME["accent"], anchor="m")
+
+
+def add_header(slide, kicker, headline=None, logo=None, section=None):
+    """Kicker (section chip and the part's name) above the headline (the page's assertion, a sentence of at most
+    two lines). No rule under the title: white space separates header and evidence."""
+    y0 = THEME["header_top"]
+    _kicker(slide, kicker, section)
+    if logo:
+        with Image.open(logo) as im:
+            ratio = im.size[0] / im.size[1]
+        hh = 0.45
+        slide.shapes.add_picture(logo, I(W - 0.40 - hh * ratio), I(max(0.10, y0 - 0.07)), I(hh * ratio), I(hh))
+    if headline:
+        lines = split_two_lines(headline, HEADLINE_PT, W - 1.0) if isinstance(headline, str) else headline
+        add_textbox(slide, 0.50, y0 + 0.50, W - 1.0, 0.95, lines, size=HEADLINE_PT, bold=True, anchor="t", spacing=1.1)
+
+
+def add_stepbar(slide, steps, k, x0=7.6):
+    """Progress of a method told over several pages, in the kicker line at the top right: steps = short names,
+    k = current (0-based)."""
+    x1, gap, y0 = W - 0.40, 0.05, THEME["header_top"]
+    bw = (x1 - x0 - gap * (len(steps) - 1)) / len(steps)
+    for i, name in enumerate(steps):
+        on = i == k
+        b = add_box(slide, x0 + i * (bw + gap), y0, bw, 0.38, THEME["accent"] if on else "EEF1EF",
+                    shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.2)
+        shape_text(b, f"{i + 1} {name}", 15, color="FFFFFF" if on else THEME["muted"], bold=on, fit=True)
+
+
+def add_footer(slide, cite, number):
+    """cite: "Zheng et al. (2022)；王悦等 (2022)" — author and year only."""
+    fy = THEME["footer_y"]
+    if cite:
+        add_textbox(slide, 0.50, fy, 10.8, 0.32, cite, size=12, color=THEME["muted"], anchor="m", spacing=1.0)
+    add_textbox(slide, 11.83, fy, 1.0, 0.32, str(number), size=12, bold=True, color=THEME["accent"], align="r",
+                anchor="m", spacing=1.0)
+
+
+_SECTION = {"number": None}  # set by set_section or section_slide, shown on the kicker chip of the pages that follow
+
+
+def set_section(number):
+    """Start part `number` of the talk without a divider page: the following content pages show it on their
+    kicker chip. Short talks (15 min or less) use this instead of section_slide."""
+    _SECTION["number"] = number
+
+
+def content_slide(prs, kicker, headline, cite, notes, logo=None, section=None):
+    """Kicker and assertion headline, footer with citations and page number, speaker notes.
+    section defaults to the number of the last section_slide."""
+    s = add_blank_slide(prs)
+    add_header(s, kicker, headline, logo, _SECTION["number"] if section is None else section)
+    add_footer(s, cite, len(prs.slides))
+    set_notes(s, notes)
+    return s
+
+
+def add_cover_scrim(slide, x, y, w, h, color="FFFFFF", opacity=0.82):
+    """Semi-transparent layer over a cover photo so the title stays readable."""
+    return add_box(slide, x, y, w, h, color, alpha=opacity)
+
+
+def save(prs, path):
+    """Save the deck and record its hash in <path>.sha256. If the file on disk no longer matches the recorded hash,
+    someone edited it in PowerPoint: it is kept, and this build is saved as <name>_v2.pptx (or _v3 ...) instead."""
+    import hashlib
+    digest = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()  # noqa: E731
+    stamp = path + ".sha256"
+    if os.path.exists(path) and (not os.path.exists(stamp) or open(stamp).read().strip() != digest(path)):
+        root, ext = os.path.splitext(path)
+        k = 2
+        while os.path.exists(f"{root}_v{k}{ext}"):
+            k += 1
+        print(f"{path} was edited after the last build; kept it, saving this build as {root}_v{k}{ext}")
+        path, stamp = f"{root}_v{k}{ext}", f"{root}_v{k}{ext}.sha256"
+    prs.save(path)
+    with open(stamp, "w") as f:
+        f.write(digest(path) + "\n")
+    return path
+
+
+# ---------------------------------------------------------------- figures and marks on them
+def add_picture_fit(slide, name, x, y, w, h, ha="c", va="t"):
+    """Picture fitted into the box with its aspect ratio kept; name is a path or a PNG name in THEME["fig_dir"].
+    Returns (x, y, w, h) actually used, for fig_point / add_mark."""
+    path = name if os.path.exists(name) else os.path.join(THEME["fig_dir"], name + ".png")
+    with Image.open(path) as im:
+        a = im.size[0] / im.size[1]
+    ww, hh = (w, w / a) if w / a <= h else (h * a, h)
+    xx = x + {"l": 0, "c": (w - ww) / 2, "r": w - ww}[ha]
+    yy = y + {"t": 0, "m": (h - hh) / 2, "b": h - hh}[va]
+    slide.shapes.add_picture(path, I(xx), I(yy), I(ww), I(hh))
+    return xx, yy, ww, hh
+
+
+def add_picture_fill(slide, path, x, y, w, h):
+    """Picture filling the box, cropped (not stretched) to its aspect ratio; for cover photos."""
+    with Image.open(path) as im:
+        a = im.size[0] / im.size[1]
+    pic = slide.shapes.add_picture(path, I(x), I(y), I(w), I(h))
+    excess = 1 - (w / h) / a if a > w / h else 1 - a / (w / h)
+    if a > w / h:
+        pic.crop_left = pic.crop_right = excess / 2
+    else:
+        pic.crop_top = pic.crop_bottom = excess / 2
+    return pic
+
+
+def add_spotlight(slide, fig, fx0, fy0, fx1, fy1, opacity=0.72):
+    """Dim a placed figure except one region (fractions of the figure), for a figure explained part by part:
+    put the same figure on two or three pages and move the spotlight. Pair it with add_mark if the region
+    needs an outline."""
+    x0, y0 = fig_point(fig, fx0, fy0)
+    x1, y1 = fig_point(fig, fx1, fy1)
+    fx, fy, fw, fh = fig
+    for bx, by, bw, bh in ((fx, fy, fw, y0 - fy), (fx, y1, fw, fy + fh - y1),
+                           (fx, y0, x0 - fx, y1 - y0), (x1, y0, fx + fw - x1, y1 - y0)):
+        if bw > 0.01 and bh > 0.01:
+            add_box(slide, bx, by, bw, bh, "FFFFFF", alpha=opacity)
+
+
+def add_dim(slide, fig, fx0, fy0, fx1, fy1, opacity=0.72):
+    """Dim only one region of a placed figure (fractions of the figure), leaving axes, labels and legends outside
+    the region untouched."""
+    x0, y0 = fig_point(fig, fx0, fy0)
+    x1, y1 = fig_point(fig, fx1, fy1)
+    if x1 - x0 > 0.01 and y1 - y0 > 0.01:
+        add_box(slide, x0, y0, x1 - x0, y1 - y0, "FFFFFF", alpha=opacity)
+
+
+def add_figure_row(slide, names, x, y, w, h, gap=0.35, captions=None, cap_size=20, letters="abcdefgh"):
+    """Two to four figures side by side at one common height, each with its panel letter (a), (b) ... at the top
+    left and, optionally, a caption of a few words under it (str, or a list of runs for sub- and superscripts) (cap_size, ink colour: part of the evidence, not a
+    footnote). Returns the placed figure boxes for add_mark / fig_point."""
+    paths = [n if os.path.exists(n) else os.path.join(THEME["fig_dir"], n + ".png") for n in names]
+    ratios = []
+    for pth in paths:
+        with Image.open(pth) as im:
+            ratios.append(im.size[0] / im.size[1])
+    cap_h = 0.5 if captions else 0
+    fh = min(h - cap_h, (w - gap * (len(paths) - 1)) / sum(ratios))
+    xx = x + (w - fh * sum(ratios) - gap * (len(paths) - 1)) / 2
+    figs = []
+    for k, (pth, a) in enumerate(zip(paths, ratios)):
+        fw = fh * a
+        slide.shapes.add_picture(pth, I(xx), I(y), I(fw), I(fh))
+        add_textbox(slide, xx, y, 0.6, 0.4, f"({letters[k]})", size=20, bold=True, anchor="t", spacing=1.0)
+        if captions and captions[k]:
+            cap = captions[k] if isinstance(captions[k], str) else [captions[k]]  # str or a list of runs
+            add_textbox(slide, xx, y + fh + 0.08, fw, cap_h, cap, size=cap_size, align="c", spacing=1.0)
+        figs.append((xx, y, fw, fh))
+        xx += fw + gap
+    return figs
+
+
+def add_flow(slide, steps, x, y, w, box_h=0.8, details=None, on=None, size=22, detail_size=20):
+    """Flowchart of a method left to right: one rounded box per step joined by arrows, with what goes in or what
+    the step does (data, numbers, parameters) under each box. details: one str or list of lines per step;
+    on: index of a step in the accent fill (the one the page is about)."""
+    n, arrow = len(steps), 0.45
+    bw = (w - arrow * (n - 1)) / n
+    for k, name in enumerate(steps):
+        bx = x + k * (bw + arrow)
+        hot = k == on
+        b = add_box(slide, bx, y, bw, box_h, THEME["accent"] if hot else THEME["pale"],
+                    line=None if hot else THEME["accent"], line_pt=1.25, shape=MSO_SHAPE.ROUNDED_RECTANGLE,
+                    radius=0.15)
+        shape_text(b, name, size, color="FFFFFF" if hot else THEME["accent"], fit=True)
+        if k < n - 1:
+            add_arrow(slide, bx + bw + 0.07, y + box_h / 2, bx + bw + arrow - 0.07, y + box_h / 2)
+        if details and details[k]:
+            add_textbox(slide, bx, y + box_h + 0.18, bw, 1.4, details[k], size=detail_size, align="c", spacing=1.15)
+
+
+def add_figure_source(slide, fig, text, size=12):
+    """Citation right under a placed figure, for pages whose figures come from different sources."""
+    x, y, w, h = fig
+    add_textbox(slide, x, y + h + 0.04, w, 0.34, text, size=size, color=THEME["muted"], anchor="t", spacing=1.0)
+
+
+def fig_point(fig, fx, fy):
+    """Slide position (in) of a point given as fractions of a placed figure."""
+    return fig[0] + fx * fig[2], fig[1] + fy * fig[3]
+
+
+def add_mark(slide, fig, fx0, fy0, fx1, fy1, color=None, width=3.0, oval=False, halo=3.0):
+    """Box or ring over the evidence: white halo under a thick coloured line, visible on busy originals.
+    Keep it off the figure's own text; use width=2.5, halo=1.5 where gaps are tight."""
+    x0, y0 = fig_point(fig, fx0, fy0)
+    x1, y1 = fig_point(fig, fx1, fy1)
+    shape = MSO_SHAPE.OVAL if oval else MSO_SHAPE.RECTANGLE
+    add_box(slide, x0, y0, x1 - x0, y1 - y0, line="FFFFFF", line_pt=width + halo, shape=shape)
+    return add_box(slide, x0, y0, x1 - x0, y1 - y0, line=color or THEME["accent2"], line_pt=width, shape=shape)
+
+
+def add_leader(slide, x0, y0, x1, y1, color=None, width=2.25, arrowhead=False):
+    """Leader from beside a label (x0, y0) to a feature (x1, y1), ending in a dot or an arrowhead."""
+    color = color or THEME["accent2"]
+    add_line(slide, x0, y0, x1, y1, "FFFFFF", width + 3)
+    (add_arrow if arrowhead else add_line)(slide, x0, y0, x1, y1, color, width)
+    if not arrowhead:
+        d = 0.11
+        add_box(slide, x1 - d / 2, y1 - d / 2, d, d, color, line="FFFFFF", line_pt=1, shape=MSO_SHAPE.OVAL)
+
+
+def add_callout(slide, x, y, w, h, paras, color=None, size=20):
+    """Label on a figure: white box with a thin coloured frame and coloured bold text, so it covers little of
+    the original. Wrapping is off because PowerPoint and LibreOffice wrap differently; give each line its own
+    paragraph and leave width to spare."""
+    color = color or THEME["accent2"]
+    add_box(slide, x, y, w, h, "FFFFFF", line=color, line_pt=1.5)
+    return add_textbox(slide, x + 0.06, y, w - 0.12, h, paras, size=size, bold=True, color=color,
+                       align="c", anchor="m", spacing=1.0, wrap=False)
+
+
+# ---------------------------------------------------------------- tables and formulas
+def _cell_borders(cell, widths_pt, color):
+    """Write lnL, lnR, lnT, lnB at the start of tcPr: the schema puts them before the fill,
+    and PowerPoint ignores borders written after <a:solidFill>."""
+    tcPr = cell._tc.get_or_add_tcPr()
+    for tag in ("a:lnL", "a:lnR", "a:lnT", "a:lnB"):
+        old = tcPr.find(qn(tag))
+        if old is not None:
+            tcPr.remove(old)
+    for i, (tag, wpt) in enumerate(zip(("lnL", "lnR", "lnT", "lnB"), widths_pt)):
+        ln = etree.Element(qn(f"a:{tag}"), w=str(int(wpt * 12700)))
+        if wpt > 0:
+            etree.SubElement(etree.SubElement(ln, qn("a:solidFill")), qn("a:srgbClr")).set("val", color)
+        else:
+            etree.SubElement(ln, qn("a:noFill"))
+        tcPr.insert(i, ln)
+
+
+def add_three_line_table(slide, data, x, y, w, h, col_widths=None, size=20, header_fill=None,
+                         highlight_rows=(), bold_cells=()):
+    """Academic three-line table: thick top and bottom rules, thin rule under the header, no vertical lines.
+    data[0] is the header row. First column left-aligned, the others centred.
+    highlight_rows: data row indices (header = 0) on a light tint, e.g. the method the talk proposes;
+    bold_cells: (row, col) pairs in bold, e.g. the best value in each column."""
+    rows, cols = len(data), len(data[0])
+    shape = slide.shapes.add_table(rows, cols, I(x), I(y), I(w), I(h))
+    tbl = shape.table
+    tbl.first_row = tbl.horz_banding = False
+    style = tbl._tbl.tblPr.find(qn("a:tableStyleId"))
+    if style is not None:
+        tbl._tbl.tblPr.remove(style)
+    if col_widths:
+        for ci, cw in enumerate(col_widths):
+            tbl.columns[ci].width = I(cw)
+    color = THEME["accent"]
+    for ri, row in enumerate(data):
+        for ci, val in enumerate(row):
+            cell = tbl.cell(ri, ci)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.fill.solid()
+            tint = ri == 0 or ri in highlight_rows
+            cell.fill.fore_color.rgb = rgb((header_fill or THEME["pale"]) if tint else "FFFFFF")
+            top = 1.5 if ri == 0 else 0
+            bottom = 0.75 if ri == 0 else (1.5 if ri == rows - 1 else 0)
+            _cell_borders(cell, (0, 0, top, bottom), color)
+            p = cell.text_frame.paragraphs[0]
+            p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
+            r = p.add_run()
+            r.text = keep_units(str(val))
+            set_run_font(r, size + (1 if ri == 0 else 0), bold=(ri == 0 or (ri, ci) in bold_cells))
+    return shape
+
+
+def render_formula_png(tex, out_path, fontsize=28, dpi=300, color="#1F1F1F"):
+    """Formula as a transparent PNG via matplotlib mathtext in STIX (serif, like LaTeX), e.g.
+    r"$\\Delta T_\\mathrm{max}$": variables italic, text subscripts and operators upright (\\mathrm, \\exp).
+    Place it with add_formula so that fontsize is its real size on the slide, the same on every page."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    with plt.rc_context({"mathtext.fontset": "stix", "font.family": "STIXGeneral"}):  # LaTeX-like serif maths
+        fig = plt.figure(figsize=(0.01, 0.01))
+        fig.text(0, 0, tex, fontsize=fontsize, color=color)
+        fig.savefig(out_path, dpi=dpi, transparent=True, bbox_inches="tight", pad_inches=0.04)
+    plt.close(fig)
+    return out_path
+
+
+def add_formula(slide, png, x, y, w=None, dpi=300):
+    """Formula image at its natural size (pixels / dpi), so every formula in the deck has the size it was rendered
+    at. Given w, it is centred in a box of that width starting at x."""
+    with Image.open(png) as im:
+        pw, ph = im.size[0] / dpi, im.size[1] / dpi
+    xx = x + (w - pw) / 2 if w else x
+    slide.shapes.add_picture(png, I(xx), I(y), I(pw), I(ph))
+    return xx, y, pw, ph
+
+
+def configure_matplotlib(font="Microsoft YaHei"):
+    """Plain academic style for figures drawn for slides (size the figure to its width on the slide)."""
+    import matplotlib.pyplot as plt
+    plt.rcParams.update({
+        "font.sans-serif": [font, "Noto Sans CJK SC", "Arial", "DejaVu Sans"],
+        "axes.unicode_minus": False,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "font.size": 12,
+        "savefig.dpi": 300,
+    })
+
+
+# ---------------------------------------------------------------- special pages
+def title_slide(prs, title_lines, presenter, affiliation, date=None, venue=None, photo=None, logo=None, notes=""):
+    """Top half in the accent colour (over a photo if given, at 80 % opacity) with the white title;
+    presenter, affiliation and date below. Small-group talks: presenter="小组成员：甲　乙"."""
+    s = add_blank_slide(prs, layout=THEME["blank_layout"])
+    if photo:
+        add_picture_fill(s, photo, 0, 0, W, 3.9)
+    add_box(s, 0, 0, W, 3.9, THEME["accent"], alpha=0.80 if photo else None)
+    if venue:
+        add_textbox(s, 0.5, 0.25, 9.0, 0.5, venue, size=20, bold=True, color="FFFFFF", anchor="m")
+    if logo:
+        with Image.open(logo) as im:
+            r = im.size[0] / im.size[1]
+        s.shapes.add_picture(logo, I(W - 0.4 - 0.6 * r), I(0.2), I(0.6 * r), I(0.6))
+    add_textbox(s, 0.6, 0.9, W - 1.2, 2.6, title_lines, size=44, bold=True, color="FFFFFF", align="c", anchor="m",
+                spacing=1.2)
+    add_textbox(s, 0.5, 4.45, W - 1.0, 0.6, presenter, size=26, bold=True, color="3F3F3F", align="c", anchor="m")
+    add_textbox(s, 0.5, 5.2, W - 1.0, 0.55, affiliation, size=22, color="3F3F3F", align="c", anchor="m")
+    if date:
+        add_textbox(s, 0.5, 5.85, W - 1.0, 0.5, date, size=20, color=THEME["muted"], align="c", anchor="m")
+    set_notes(s, notes)
+    return s
+
+
+def outline_slide(prs, parts, notes="", heading=None, numerals=None):
+    """Accent panel on the left with the heading; on the right one line per part, its number and its name.
+    No line of small text under the names: what each part answers is said, not shown."""
+    heading, numerals = heading or label("outline"), numerals or label("numerals")
+    s = add_blank_slide(prs, layout=THEME["blank_layout"])
+    add_box(s, 0, 0, 4.3, H, THEME["accent"])
+    add_textbox(s, 0.6, 3.05, 3.4, 1.2, heading, size=40, bold=True, color="FFFFFF", anchor="m", spacing=1.0)
+    n = len(parts)
+    dy = min(1.3, 5.6 / n)
+    y0 = (H - dy * n) / 2
+    for k, name in enumerate(parts):
+        y = y0 + dy * k
+        add_textbox(s, 5.0, y, 1.0, dy, numerals[k], size=40, bold=True, color=THEME["accent"], anchor="m",
+                    spacing=1.0)
+        add_textbox(s, 6.1, y, 6.8, dy, name, size=32, bold=True, anchor="m", spacing=1.0)
+    set_notes(s, notes)
+    return s
+
+
+def section_slide(prs, number, name, notes=""):
+    """Divider before a part of a long talk (20 min or more, defences), on the accent colour: the number and the
+    name, nothing under them. Following content pages show the number on their kicker chip. Short talks use
+    set_section instead: a divider every few pages is the look of generated decks."""
+    set_section(number)
+    s = add_blank_slide(prs, layout=THEME["blank_layout"])
+    add_box(s, 0, 0, W, H, THEME["accent"])
+    add_textbox(s, 1.0, 2.2, 2.2, 2.1, str(number), size=100, bold=True, color="FFFFFF", anchor="m", spacing=1.0)
+    add_textbox(s, 3.3, 2.2, 9.2, 2.1, name, size=48, bold=True, color="FFFFFF", anchor="m", spacing=1.1)
+    set_notes(s, notes)
+    return s
+
+
+def end_slide(prs, text=None, notes=""):
+    """Optional closing page echoing the title page: the accent band with the closing line. The conclusion slide
+    is usually the better last page."""
+    text = text or label("end")
+    s = add_blank_slide(prs, layout=THEME["blank_layout"])
+    add_box(s, 0, 0, W, 4.6, THEME["accent"])
+    add_textbox(s, 0.6, 1.4, W - 1.2, 2.0, text, size=54, bold=True, color="FFFFFF", align="c", anchor="m")
+    set_notes(s, notes)
+    return s
+
+
+def conclusion_slide(prs, points, kicker=None, headline=None, closing=None, notes=""):
+    """Last slide of the talk, left on screen during questions: numbered conclusions (str, or a list of runs as in
+    add_textbox), each one full sentence with its key number that fits on one line, answering the questions of the opening; one closing line at the bottom. The evidence
+    behind each conclusion is said in the script, not set in small type under it."""
+    s = content_slide(prs, kicker or label("conclusions"), headline or label("conclusions"), None, notes, section="")
+    n = len(points)
+    closing_y = BOTTOM - 0.75
+    dy = min(1.3, (closing_y - TOP - 0.35) / n)
+    for k, pt in enumerate(points):
+        y = TOP + 0.1 + dy * k
+        add_textbox(s, 0.6, y, 0.8, dy, str(k + 1), size=32, bold=True, color=THEME["accent"], anchor="m",
+                    spacing=1.0)
+        add_textbox(s, 1.4, y, W - 2.0, dy, pt if isinstance(pt, str) else [pt], size=28, anchor="m", spacing=1.1)
+    add_textbox(s, 0.6, closing_y, W - 1.2, 0.6, closing or label("end"), size=28, bold=True, color=THEME["accent"],
+                align="c", anchor="m")
+    return s
+
+
+def question_slide(prs, question, kicker=None, notes=""):
+    """A page that is only the question the next part answers, on a light tint: a pause before a key result."""
+    s = add_blank_slide(prs, layout=THEME["blank_layout"])
+    add_box(s, 0, 0, W, H, THEME["pale"])
+    if kicker:
+        _kicker(s, kicker, _SECTION["number"])
+    if isinstance(question, str):
+        question = split_two_lines(question, 44, W - 2.6)  # break at the comma, never leave "？" alone
+    add_textbox(s, 1.2, 2.3, W - 2.4, 2.4, question, size=44, bold=True, color=THEME["accent"], align="c",
+                anchor="m", spacing=1.25)
+    add_footer(s, None, len(prs.slides))
+    set_notes(s, notes)
+    return s
+
+
+def ref_slide(prs, refs, size=16, kicker=None, headline=None):
+    """Reference list as a backup page after the end page; one entry per paragraph, see references/script-and-citations.md."""
+    s = content_slide(prs, kicker or label("backup"), headline or label("refs"), None, label("backup_note"), section="")
+    add_textbox(s, 0.6, TOP, W - 1.2, BOTTOM - TOP, refs, size=size, spacing=1.15, after=8)
+    return s

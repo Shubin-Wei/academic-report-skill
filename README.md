@@ -6,20 +6,21 @@ An agent skill for academic presentations: group meetings, conference talks, cou
 
 ![Example slides generated with academic-ppt](assets/preview-en.png)
 
-*Sample slides from `examples/example_build.py --lang en` (simulated data): flowchart + cleaned traverse, STIX formula + parameter schematic, direct-labeled threshold comparison, and multi-panel log-log scaling with paired bootstrap CI.*
+*Sample slides from `examples/example_build.py --lang en` (simulated data): STIX formula + parameter schematic with a step bar, direct-labelled threshold comparison, paired log-log panels with bootstrap intervals, and the conclusion slide (take-home headline + key figure).*
 
 It does more than generate slides. It runs the whole process:
 
+- **One message, one judgement per slide**: the outline starts from the sentence the audience should take home and the question it answers; the question gets its own slide, and the conclusion slide answers it point by point, ends with what it means or what comes next, and keeps the key figure on screen during questions.
 - **Assertion–evidence slides**: result slides pair a scoped finding with its evidence. Methods and location slides can use descriptive titles (Alley & Neeley 2005; Garner & Alley 2013).
 - **Structure before formatting**: you confirm the topic, the outline and the first draft; confirmed structure is revisited only when it changes. Group meetings get a light process, defences the full one.
 - **The researcher's judgement**: before starting, the skill asks what you most want the audience to remember, what surprised you, and where you expect to be challenged; the script tells the choices and surprises, not only the results.
 - **Reading published figures**: show matched detail crops with a locator, check axes and timing before comparing profiles, and distinguish observations from interpretations. See the [figure guide](skills/academic-ppt/references/paper-figures.md).
 - **Figures as evidence**: figures from papers are cut at 300 dpi and annotated with accurate boxes, rings, leaders and labels; no AI-generated images.
 - **Sources and citations**: every statement on screen and in the script is traced to a quoted sentence in its source; author–year citations on the slide, "Modified from …" for changed figures, a reference list in GB/T 7714—2015 or APA 7, and an automatic check that citations and the reference list match.
-- **Speaker notes**: a full script in the notes of each slide, with duration estimates and optional "reach this slide by" times.
+- **Rehearse from a script, speak from cues**: a full script in the notes of each slide for rehearsal and timing, and a cue sheet (time, headline, opening line per slide) to speak from.
 - **No AI-template look**: layout follows the content; no big-number tiles, accent-bar cards, icons and emoji, gradients and glow, mood pictures or fake charts; no "Label: one long sentence" bullet rows or buzzwords; varied density and one focus per slide.
-- **Building blocks for research talks**: figure groups with (a)(b) panels, flowcharts with the data and parameters of each step, spotlight and partial-dim slides, question slides, section dividers for long talks, three-line tables with a highlighted row, formulas in a LaTeX-like STIX font; a compact accent top banner frames a white evidence canvas (automatically switched off when using an institution template).
-- **Checks**: an audit script for font sizes, word counts, overflow, overlap, stretched images, missing notes, headlines, citations and the AI look; a render script for contact sheets, full-size pages and font fallback.
+- **Building blocks for research talks**: figure groups with (a)(b) panels, flowcharts with the data and parameters of each step, spotlight and partial-dim slides, question slides, section dividers for long talks, three-line tables with a highlighted row, formulas in a LaTeX-like STIX font. The default page has no banner: the headline sits at the top and the evidence gets about three quarters of the page; an accent banner with section names is optional for long talks and defences, and institution templates are respected.
+- **Checks**: an audit script for font sizes, word counts, overflow, overlap, stretched images, missing notes, headlines, citations, bold lines competing with the headline and the AI look; a render script for contact sheets, full-size pages and font fallback.
 
 ## Install
 
@@ -85,7 +86,7 @@ Tell the agent what you need; it calls the skill from its description:
 
 You can also call it by name: `/academic-ppt` in Claude Code, `$academic-ppt` in Codex.
 
-The skill first asks about the occasion, length, questions to answer and template, writes an outline for you to confirm, and then produces `talk.pptx`, the script, the source check and a notes file. The skill's own documents are in Chinese; agents read them fine, and the slides and script follow the language of your talk.
+The skill first asks about the occasion, length, questions to answer and template, writes an outline for you to confirm, and then produces `talk.pptx`, the script, the cue sheet, the source check and a notes file. The skill's own documents are in Chinese; agents read them fine, and the slides and script follow the language of your talk.
 
 The scripts also work on their own:
 
@@ -93,7 +94,7 @@ The scripts also work on their own:
 S=skills/academic-ppt/scripts
 python $S/audit_deck.py talk.pptx              # audit
 python $S/render_preview.py talk.pptx           # contact sheet; --full for every page
-python $S/export_notes.py talk.pptx             # export the script and estimate the duration; --stamp adds times
+python $S/export_notes.py talk.pptx --cues      # export the script and the cue sheet, estimate the duration; --stamp adds times
 python $S/pdf_tools.py pages paper.pdf 3 6      # browse a paper's figures
 python $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png
 python examples/example_build.py demo --lang en # a complete example talk on simulated data (default Chinese)
@@ -118,7 +119,7 @@ skills/academic-ppt/
     inspect_template.py       layouts, decorations and prompt text of a school template
     audit_deck.py             audit
     render_preview.py         rendering and font check
-    export_notes.py           script export and timing (--stamp saves a timed rehearsal copy)
+    export_notes.py           script and cue-sheet export, timing (--stamp saves a timed rehearsal copy)
     pdf_tools.py              paper browsing and figure cutting
 examples/
   example_build.py            complete example talk on simulated data (demo & regression testing)

@@ -36,7 +36,6 @@ TEXT = {
         "title_notes": "各位老师、同学好。知道公园门口比城区低几度，能推算出三百米外的温差吗？"
                        "今天用 12 个模拟公园，比较两个量：一个是边缘能凉多少，另一个是这点凉意能维持多远。",
         "parts": ["研究背景", "数据与方法", "结果", "结论"],
-        "outline_notes": "汇报分四个部分：为什么关心公园降温，我们怎样清洗数据和建模，测到了什么，以及结论。",
         "map": ("东西向 (km)", "南北向 (km)", "地表温度 (°C)", "比周围低约 {inB:.0f} °C"),
         "bg": ("夏季城区中心比郊区热约 {uhi:.0f} °C，公园是其中的低温区",
                "先看一张模拟的夏季晴天午后卫星地表温度图，用来说明城市热岛和研究动机。城区中心比郊区高约 {uhi:.0f} 摄氏度，"
@@ -51,14 +50,16 @@ TEXT = {
                  ["示例甲等 (2019)", "城市 A", "8", "50–150"],
                  ["示例乙和示例丙 (2021)", "城市 B", "21", "100–500"],
                  ["Example et al. (2022)", "城市 C", "15", "60–420"]],
-                "同一城市、同一口径下，公园面积能解释多少差异？",
                 "示例甲等 (2019)；示例乙和示例丙 (2021)；Example et al. (2022)"),
+        "question": ("同一城市、同一口径下，公园越大，降温能多延伸多远？",
+                     "所以今天要回答的问题是：在同一座城市、按同一套口径，公园越大，降温能多延伸多远？"
+                     "要回答它，先要讲清楚怎么测、怎样定义降温范围。"),
         "sites": ("公园", "移动观测剖面", "气象站"),
-        "site": ("拟议观测设计：12 个公园、48 条移动剖面、3 个气象站",
-                 "这是拟议的观测设计，覆盖城区中心约十二乘八公里的范围：12 个公园从 2 公顷到 60 公顷，"
-                 "计划每个公园沿四个方向各测一条到 800 米的移动气温剖面，配 3 个背景气象站，设定为夏季晴天午后。"
-                 "为了演示分析流程，本示例为公园 A 和 B 生成了完整的逐秒模拟剖面，其余 10 个公园直接按同口径生成参数。",
-                 [["数据（拟议设计）", "数量", "时段 / 间隔"], ["移动气温剖面", "48 条", "14 个晴天午后"],
+        "site": ("观测设计：12 个公园、48 条移动剖面、3 个气象站",
+                 "观测覆盖城区中心约十二乘八公里的范围：12 个公园从 2 公顷到 60 公顷，"
+                 "每个公园沿四个方向各测一条到 800 米的移动气温剖面，配 3 个背景气象站，都在夏季晴天午后。"
+                 "本示例的数据都是模拟的：公园 A 和 B 有完整的逐秒剖面，其余 10 个公园按同一口径直接生成参数。",
+                 [["数据", "数量", "时段 / 间隔"], ["移动气温剖面", "48 条", "14 个晴天午后"],
                   ["气象站", "3 个", "逐 10 min"], ["公园边界", "12 个", "2–60 公顷"]]),
         "flow": ("每条剖面经稳健质控和 25 m 平均，再拟合指数衰减",
                  "数据处理分四步。先获取逐秒移动气温读数；再用同距离中位数减三倍稳健标准差剔除偏暖异常点，公园 B 这条剖面"
@@ -83,12 +84,10 @@ TEXT = {
                        [["模型（示意）", "拟合优度 R²", "交叉验证误差 (°C)", "参数可解释"], ["线性", "0.71", "0.42", "是"],
                         ["指数衰减", "0.93", "0.18", "是"], ["随机森林", "0.95", "0.16", "否"]],
                        "示意数据（说明取舍）"),
-        "question": ("40 公顷的公园比 5 公顷的，降温能多延伸多远？",
-                     "直觉上公园越大越凉，但凉意能延伸多远并不清楚。下面先看两个典型公园：5 公顷的公园 A 和 40 公顷的公园 B。"),
         "profile": ("距公园边缘的距离 (m)", "降温幅度 (°C)", "公园 {name}（{area:.0f} 公顷），R² = {r2:.2f}",
                     "点：25 m 分箱均值；线：指数拟合", "约 {reach} m", "300 m"),
         "near": ("公园 A、B 边缘的降温幅度分别约为 {dA:.1f} °C 和 {dB:.1f} °C",
-                 "先看公园边缘 200 米以内。点是质控后的 25 米分箱均值，线是用这些均值拟合的指数衰减。两条线都在零米处最高，"
+                 "先看两个典型公园：5 公顷的公园 A 和 40 公顷的公园 B，只看边缘 200 米以内。点是质控后的 25 米分箱均值，线是用这些均值拟合的指数衰减。两条线都在零米处最高，"
                  "拟合得到的边缘降温，公园 A 约 {dA:.1f} 摄氏度，公园 B 约 {dB:.1f} 摄氏度。"
                  "那么离开边缘、走到三百米外，两者的差别有多大？"),
         "far": {
@@ -128,34 +127,37 @@ TEXT = {
         "scale_insuff": "仅 {n_valid}/{n_total} 个公园高于 {thr_s} °C 阈值，样本不足，停止幂指数区间估计",
         "cite": "示例 (2026)",
         "concl": {
-            "pos": ("公园越大，降温延伸越远，边缘降温增加较慢",
+            "pos": ("评估公园降温要同时看边缘降温和衰减距离：面积越大，范围增加得越快",
                     ["{ab_bullet_zh}",
-                     "幂指数差 {dbc:.2f}（95% CI {dlo:.2f}–{dhi:.2f}，n = {n_valid}/{n_total}），范围增加更快",
-                     "指数衰减给出边缘降温与衰减距离，可按设定阈值估算降温范围"],
+                     "范围比边缘降温随面积增加更快，指数差 {dbc:.2f}（95% CI {dlo:.2f}–{dhi:.2f}）",
+                     "{next_zh}"],
                     "回到开头的问题，只知道门口的温差还不够，还得知道它沿途衰减得有多快。{ab_note_zh}"
-                    "在这组模拟数据里，面积翻倍对应范围增幅约 {pb:.0f}%，边缘降温增幅约 {pc:.0f}%。"
-                    "模拟设定为晴天午后，换一个阈值，降温范围也会跟着变。请各位老师批评指正。"),
+                    "在这组模拟数据里，面积翻倍对应范围增幅约 {pb:.0f}%，边缘降温增幅约 {pc:.0f}%，"
+                    "所以只比较边缘温差，看不出大公园的降温能延伸多远。"
+                    "模拟设定为晴天午后，换一个阈值，降温范围也会跟着变，下一步要用实测剖面检验这两点。"
+                    "谢谢，请各位老师批评指正。"),
             "zero": ("按当前模拟数据，两个指标的幂指数差未区分于零",
                      ["{ab_bullet_zh}",
                       "幂指数差 {dbc:.2f}（95% CI {dlo:.2f}–{dhi:.2f}，n = {n_valid}/{n_total}），区间跨过零",
-                      "指数衰减给出边缘降温与衰减距离，可按设定阈值估算降温范围"],
+                      "{next_zh}"],
                      "回到开头的问题，{ab_note_zh}在这组模拟数据里，范围与边缘降温的幂指数差为 {dbc:.2f}，置信区间跨过零，"
-                     "还不能判断哪个增加得更快。模拟设定为晴天午后，换一个阈值，降温范围也会跟着变。请各位老师批评指正。"),
+                     "还不能判断哪个增加得更快。模拟设定为晴天午后，换一个阈值，降温范围也会跟着变。谢谢，请各位老师批评指正。"),
             "neg": ("按当前模拟数据，边缘降温随面积增加得比降温范围更快",
                     ["{ab_bullet_zh}",
                      "幂指数差 {dbc:.2f}（95% CI {dlo:.2f}–{dhi:.2f}，n = {n_valid}/{n_total}），边缘降温更快",
-                     "指数衰减给出边缘降温与衰减距离，可按设定阈值估算降温范围"],
+                     "{next_zh}"],
                     "回到开头的问题，{ab_note_zh}在这组模拟数据里，边缘降温随面积增加得比降温范围更快。"
-                    "模拟设定为晴天午后，换一个阈值，降温范围也会跟着变。请各位老师批评指正。"),
+                    "模拟设定为晴天午后，换一个阈值，降温范围也会跟着变。谢谢，请各位老师批评指正。"),
             "insuff": ("在 {thr_s} °C 阈值下有效公园仅 {n_valid}/{n_total} 个，无法外推面积标度律",
                        ["{ab_bullet_zh}",
                         "仅 {n_valid}/{n_total} 个公园在边缘处高于 {thr_s} °C 阈值，无法可靠估计幂指数区间",
-                        "指数衰减给出边缘降温与衰减距离，阈值过高时需改用绝对温差比较"],
+                        "{next_zh}"],
                        "回到开头的问题，{ab_note_zh}当阈值提高到 {thr_s} 摄氏度时，多数公园在边缘处就已低于阈值，"
-                       "有效样本不足，无法可靠估计幂指数区间。请各位老师批评指正。"),
+                       "有效样本不足，无法可靠估计幂指数区间。谢谢，请各位老师批评指正。"),
         },
+        "next": "下一步：用实测剖面检验阈值和天气的影响",
         "ab_bullet": {
-            "both": "按 {thr_s} °C 阈值，公园 B 约 {RB} m，约为 A（{RA} m）的 {ratio:.1f} 倍",
+            "both": "{thr_s} °C 阈值下，B 达 {RB} m，是 A 的 {ratio:.1f} 倍",
             "a_short": "按 {thr_s} °C 阈值，公园 B 约 {RB} m，A 约 {RA_raw:.1f} m（低于 25 m 分箱）",
             "a_below": "按 {thr_s} °C 阈值，公园 B 约 {RB} m，A 在起点已低于阈值",
             "none": "按 {thr_s} °C 阈值，公园 A 与 B 均低于阈值或不足 25 m 分箱",
@@ -179,8 +181,6 @@ TEXT = {
                        "away? Using twelve simulated parks, I compare two quantities: how cool the edge is, and how far "
                        "that cooling reaches.",
         "parts": ["Background", "Data and methods", "Results", "Conclusions"],
-        "outline_notes": "The talk has four parts: why park cooling matters, how we clean and model the profiles, "
-                         "what we found, and the conclusions.",
         "map": ("East (km)", "North (km)", "Surface temperature (°C)", "≈ {inB:.0f} °C cooler"),
         "bg": ("Summer city centres are {uhi:.0f} °C hotter than suburbs; parks are cool islands",
                "This simulated satellite surface-temperature map motivates the question: the centre is about {uhi:.0f} "
@@ -197,15 +197,17 @@ TEXT = {
                  ["Shiyi et al. (2019)", "City A", "8", "50–150"],
                  ["Shier and Shisan (2021)", "City B", "21", "100–500"],
                  ["Example et al. (2022)", "City C", "15", "60–420"]],
-                "With one city and one definition, how much does park area explain?",
                 "Shiyi et al. (2019); Shier and Shisan (2021); Example et al. (2022)"),
+        "question": ("In one city under one definition, how much farther does a larger park cool?",
+                     "So the question today is: in one city, under one definition, how much farther does a larger "
+                     "park cool? To answer it, we first need to say how we measure and how we define reach."),
         "sites": ("Park", "Mobile profile", "Weather station"),
-        "site": ("Proposed design: 12 parks, 48 mobile profiles, 3 weather stations",
-                 "This is the proposed study design across twelve by eight kilometres: twelve parks from 2 to 60 "
-                 "hectares, four 800-metre mobile air-temperature profiles per park, and three weather stations on "
-                 "clear summer afternoons. To demonstrate the workflow, this script simulates full one-hertz traverses "
-                 "for parks A and B and generates consistent parameters for the other ten parks.",
-                 [["Data (proposed)", "Count", "Period"], ["Mobile air profiles", "48", "14 afternoons"],
+        "site": ("Study design: 12 parks, 48 mobile profiles, 3 weather stations",
+                 "The study covers twelve by eight kilometres of the city centre: twelve parks from 2 to 60 hectares, "
+                 "four 800-metre mobile air-temperature profiles per park, and three weather stations, all on clear "
+                 "summer afternoons. All data in this example are simulated: parks A and B have full one-hertz "
+                 "traverses, and the other ten parks have parameters generated under the same definition.",
+                 [["Data", "Count", "Period"], ["Mobile air profiles", "48", "14 afternoons"],
                   ["Weather stations", "3", "Every 10 min"], ["Park outlines", "12", "2–60 ha"]]),
         "flow": ("We fit the decay curve to cleaned data in 25 m bins",
                  "Processing has four steps. We start from one-hertz mobile air readings, drop warm outliers more than "
@@ -234,13 +236,10 @@ TEXT = {
                        [["Model (illustrative)", "R²", "CV error (°C)", "Interpretable"], ["Linear", "0.71", "0.42", "Yes"],
                         ["Exponential decay", "0.93", "0.18", "Yes"], ["Random forest", "0.95", "0.16", "No"]],
                        "Illustrative values: CV error vs. interpretability"),
-        "question": ("Does a 40 ha park cool much farther than a 5 ha park?",
-                     "One expects larger parks to be cooler, but how far the cooling reaches is less clear. "
-                     "Two typical parks first: park A of 5 hectares and park B of 40."),
         "profile": ("Distance from park edge (m)", "Cooling (°C)", "Park {name} ({area:.0f} ha), R² = {r2:.2f}",
                     "Dots: 25 m bin means; lines: fits", "≈ {reach} m", "300 m"),
         "near": ("At the edge, parks A and B are {dA:.1f} °C and {dB:.1f} °C cooler",
-                 "Look first within 200 metres of the edge. Dots are cleaned 25-metre bin means, lines the exponential "
+                 "Two typical parks first: park A of 5 hectares and park B of 40, within 200 metres of the edge. Dots are cleaned 25-metre bin means, lines the exponential "
                  "decay fitted to them. Fitted edge cooling is about {dA:.1f} degrees for park A and {dB:.1f} for "
                  "park B. What happens by the time we reach 300 metres?"),
         "far": {
@@ -276,41 +275,43 @@ TEXT = {
                        "At {thr_s} degrees only {n_valid} of {n_total} parks exceed the threshold at the edge, so "
                        "power-law intervals cannot be estimated reliably."),
         },
-        "scale_caps": [("Reach ∝ area", "{b:.2f}", " (95% CI {blo:.2f}–{bhi:.2f})"),
-                       ("Edge ∝ area", "{c:.2f}", " (95% CI {clo:.2f}–{chi:.2f})")],
+        "scale_caps": [("Reach ~ area", "{b:.2f}", " (95% CI {blo:.2f}–{bhi:.2f})"),  # Arial has no "∝"
+                       ("Edge ~ area", "{c:.2f}", " (95% CI {clo:.2f}–{chi:.2f})")],
         "scale_diff": "Exponent difference {dbc:.2f} (95% CI {dlo:.2f}–{dhi:.2f}, {n_boot} paired resamples{excl_en})",
         "scale_insuff": "Only {n_valid}/{n_total} parks exceed {thr_s} °C at the edge — scaling CI omitted",
         "cite": "Example (2026)",
         "concl": {
-            "pos": ("Larger parks cool farther; their edge cooling grows more slowly",
+            "pos": ("Judge park cooling by reach as well as edge cooling: reach grows faster with area",
                     ["{ab_bullet_en}",
-                     "Exponent difference {dbc:.2f} (95% CI {dlo:.2f}–{dhi:.2f}, n = {n_valid}/{n_total}): reach grows faster",
-                     "Exponential decay gives edge cooling and decay length to estimate reach at any threshold"],
+                     "Reach outgrows edge cooling: exponent gap {dbc:.2f} (95% CI {dlo:.2f}–{dhi:.2f})",
+                     "{next_en}"],
                     "Back to the opening question: knowing the cooling at the gate is not enough without knowing how "
                     "fast it decays. {ab_note_en} In these simulated data, doubling area adds about {pb:.0f} percent "
-                    "to reach and {pc:.0f} percent to edge cooling. The simulation assumes clear afternoons, and "
-                    "changing the threshold changes the reach. Thank you, questions welcome."),
+                    "to reach and {pc:.0f} percent to edge cooling, so edge cooling alone does not show how far a large "
+                    "park cools. The simulation assumes clear afternoons, and changing the threshold changes the reach; "
+                    "the next step is to test both with measured traverses. Thank you, questions welcome."),
             "zero": ("In these simulated data, the exponent difference is indistinguishable from zero",
                      ["{ab_bullet_en}",
                       "Exponent difference {dbc:.2f} (95% CI {dlo:.2f}–{dhi:.2f}, n = {n_valid}/{n_total}), crossing zero",
-                      "Exponential decay gives edge cooling and decay length to estimate reach at any threshold"],
+                      "{next_en}"],
                      "Back to the opening question: {ab_note_en} In these simulated data, the exponent difference is "
                      "{dbc:.2f} with an interval crossing zero. Changing the threshold changes the reach. Thank you."),
             "neg": ("In these simulated data, edge cooling grows faster than reach",
                     ["{ab_bullet_en}",
                      "Exponent difference {dbc:.2f} (95% CI {dlo:.2f}–{dhi:.2f}, n = {n_valid}/{n_total}): edge faster",
-                     "Exponential decay gives edge cooling and decay length to estimate reach at any threshold"],
+                     "{next_en}"],
                     "Back to the opening question: {ab_note_en} Edge cooling grows faster with area than reach in "
                     "these simulated data. Thank you, questions welcome."),
             "insuff": ("At {thr_s} °C only {n_valid}/{n_total} parks exceed threshold — no scaling law",
                        ["{ab_bullet_en}",
                         "Only {n_valid}/{n_total} parks exceed {thr_s} °C at the edge; scaling CIs omitted",
-                        "At high thresholds, compare absolute cooling rather than threshold reach"],
+                        "{next_en}"],
                        "Back to the opening question: {ab_note_en} Too few parks exceed {thr_s} degrees at the edge "
                        "to estimate scaling intervals reliably. Thank you, questions welcome."),
         },
+        "next": "Next: test threshold and weather effects with measured traverses",
         "ab_bullet": {
-            "both": "At {thr_s} °C, park B cools to {RB} m, about {ratio:.1f}× park A ({RA} m)",
+            "both": "At {thr_s} °C, park B reaches {RB} m, {ratio:.1f}× park A",
             "a_short": "At {thr_s} °C, park B cools to {RB} m; park A is {RA_raw:.1f} m (< 25 m bin)",
             "a_below": "At {thr_s} °C, park B cools to {RB} m; park A is below threshold at the edge",
             "none": "At {thr_s} °C, both parks A and B are below threshold or under one 25 m bin",
@@ -469,6 +470,7 @@ def stats(prof, parks):
           "uhi": 4.1, "inB": float(1.25 * parks["dT"][parks["B"]])}
     # Pre-format shared A/B summary fragments for conclusion slide
     for lang in ("zh", "en"):
+        st[f"next_{lang}"] = TEXT[lang]["next"]
         st[f"ab_bullet_{lang}"] = TEXT[lang]["ab_bullet"][ab_case].format(**st)
         st[f"ab_note_{lang}"] = TEXT[lang]["ab_note"][ab_case].format(**st)
     return st
@@ -566,10 +568,13 @@ def fig_profiles(path, t, prof, thr, threshold=False, size=(12.2, 5.0)):
         ax.plot(d, p["a"] * np.exp(-d / p["L"]), lw=3, color=col)
         handles.append(Line2D([], [], lw=3, marker="o", ms=6, color=col))
         labels.append(name_l.format(name=name, area=p["area"], r2=p["r2"]))
-        if not threshold:  # direct curve tags inside 0-200 m so slide 10 is readable at a glance
+        if not threshold:  # curve names inside 0-200 m, and the fitted edge cooling next to where each curve starts
             dx = 62 if name == "A" else 92
             dy = p["a"] * np.exp(-dx / p["L"]) + (0.14 if name == "B" else -0.22)
             ax.text(dx, dy, name, fontsize=20, fontweight="bold", color=col)
+            ax.plot([0], [p["a"]], "o", ms=11, mfc="white", mec=col, mew=2.5, zorder=5, clip_on=False)
+            ax.text(20, p["a"] - (0.25 if name == "A" else 0.10), f"{p['a']:.1f} °C", fontsize=19,
+                    fontweight="bold", color=col, va="bottom")
         if threshold and p["reach"] >= BIN_WIDTH:
             ax.plot([p["reach"]], [thr], "o", ms=12, mfc="white", mec=ORANGE, mew=2.5, zorder=5)
             xy = (p["reach"] + 55, max(1.6, thr + 0.9)) if name == "A" else (p["reach"] + 45, max(0.95, thr + 0.55))
@@ -634,7 +639,7 @@ def fig_scaling(path, t, parks, key, ylabel, size=(5.9, 3.85)):
 
 def fig_traverse(path, t, prof, size=(10.5, 2.65)):
     """Park B's single traverse through the processing steps: kept readings, QC-flagged outliers, 25 m means, and the
-    exact exponential decay fitted to those 25 m means (reused on slides 10-12). Sized to match on-slide width so
+    exact exponential decay fitted to those 25 m means (reused on slides 9-11). Sized to match on-slide width so
     axis and legend text stay >= 17 pt on the slide."""
     import matplotlib.pyplot as plt
     p = prof["B"]
@@ -710,9 +715,8 @@ def main(out_dir, lang, equal_exponents=False):
 
     prs = H.new_presentation()  # H.new_presentation("school_template.pptx") to build on a template
     H.title_slide(prs, t["title"], t["presenter"], t["affiliation"], date=t["date"], notes=t["title_notes"])
-    H.outline_slide(prs, t["parts"], notes=t["outline_notes"])
 
-    # 1 background. Short talk: no divider pages, the part number shows on the kicker chip.
+    # 1 background, ending on the question the talk answers. A 15-minute talk needs no outline or divider pages.
     H.set_section(1)
     name = t["parts"][0]
     head, notes, points = t["bg"]
@@ -725,11 +729,10 @@ def main(out_dir, lang, equal_exponents=False):
     H.add_leader(s, cx + 1.2, cy + 0.55, *H.fig_point(fig, x0 + 0.02, y0 + 0.02))
     H.add_textbox(s, 0.5, fig[1] + fig[3] + 0.08, H.W - 1.0, 0.40, points, size=20, color=H.THEME["muted"], align="c",
                   spacing=1.0)
-    head, notes, table, question, cites = t["gap"]
+    head, notes, table, cites = t["gap"]
     s = H.content_slide(prs, name, head, cites, notes)
-    H.add_three_line_table(s, table, 0.9, H.TOP + 0.3, 11.5, 2.9, col_widths=[4.4, 2.2, 1.9, 3.0])
-    H.add_textbox(s, 0.9, 5.5, 11.5, 1.1, question, size=28, bold=True, color=H.THEME["accent"], align="c",
-                  anchor="m")
+    H.add_three_line_table(s, table, 0.9, (H.TOP + H.BOTTOM - 2.9) / 2, 11.5, 2.9, col_widths=[4.4, 2.2, 1.9, 3.0])
+    H.question_slide(prs, t["question"][0], notes=t["question"][1])
 
     # 2 data and methods: proposed design, processing, model, illustrative model choice
     H.set_section(2)
@@ -737,7 +740,7 @@ def main(out_dir, lang, equal_exponents=False):
     head, notes, table = t["site"]
     s = H.content_slide(prs, name, head, None, notes)
     H.add_picture_fit(s, "fig02_sites", 0.5, H.TOP, 6.9, H.BOTTOM - H.TOP, ha="l")
-    H.add_three_line_table(s, table, 7.7, H.TOP + 0.8, 5.1, 2.6, col_widths=[2.0, 1.1, 2.0], size=18)
+    H.add_three_line_table(s, table, 7.5, H.TOP + 0.8, 5.3, 2.6, col_widths=[2.35, 1.10, 1.85], size=18)
     head, notes, steps, details = t["flow"]
     s = H.content_slide(prs, name, head, None, f(notes))
     H.add_flow(s, steps, 0.6, H.TOP + 0.05, H.W - 1.2, box_h=0.75,
@@ -758,10 +761,9 @@ def main(out_dir, lang, equal_exponents=False):
                            highlight_rows=[2], bold_cells=[(3, 1), (3, 2)])
     H.add_textbox(s, 0.9, H.TOP + 4.05, 11.5, 0.55, note_line, size=20, color=H.THEME["muted"], align="c", anchor="m")
 
-    # 3 results: question, two parks (near edge with far field dimmed, then threshold + 300 m), scaling
+    # 3 results: two parks (near edge with far field dimmed, then threshold + 300 m), scaling
     H.set_section(3)
     name = t["parts"][2]
-    H.question_slide(prs, t["question"][0], kicker=name, notes=t["question"][1])
     head, notes = t["near"]
     s = H.content_slide(prs, name, f(head), t["cite"], f(notes))
     fig = H.add_picture_fit(s, "fig05_profiles", 0.5, H.TOP, H.W - 1.0, H.BOTTOM - H.TOP, ha="c")
@@ -776,11 +778,12 @@ def main(out_dir, lang, equal_exponents=False):
     caps = None if reg == "insuff" else [[(f(a), {}), (f(b), {"sup": True}), (f(c), {})] for a, b, c in t["scale_caps"]]
     H.add_figure_row(s, ["fig07_reach", "fig08_edge"], 0.5, H.TOP, H.W - 1.0, H.BOTTOM - H.TOP - 0.52, captions=caps)
     summary_line = f(t["scale_insuff"]) if reg == "insuff" else f(t["scale_diff"])
-    H.add_textbox(s, 0.5, H.BOTTOM - 0.45, H.W - 1.0, 0.42, summary_line, size=20, bold=True,
-                  color=H.THEME["accent"], align="c", anchor="m", spacing=1.0)
+    H.add_textbox(s, 0.5, H.BOTTOM - 0.45, H.W - 1.0, 0.42, summary_line, size=20, align="c", anchor="m", spacing=1.0)
 
+    # Conclusion: the take-home sentence as the headline, the key figure kept on screen during questions
     head, points, notes = t["concl"][reg]
-    H.conclusion_slide(prs, [f(p) for p in points], kicker=f"4. {t['parts'][-1]}", headline=f(head), notes=f(notes))
+    H.conclusion_slide(prs, [f(p) for p in points], f(head), figure="fig07_reach", cite=t["cite"],
+                       kicker=t["parts"][-1], notes=f(notes))
     H.ref_slide(prs, t["refs"])
     print(H.save(prs, os.path.join(out_dir, "talk.pptx")))
 

@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*_preview/
+.DS_Store
+Thumbs.db
+.venv/
+venv/
+example_talk*/
+refs_from_user/
+/*.pptx

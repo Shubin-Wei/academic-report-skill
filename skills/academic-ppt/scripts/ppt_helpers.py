@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """ppt_helpers.py — python-pptx building blocks for academic talks (16:9, white background).
 
-Page anatomy (inches, 13.333 x 7.5), assertion-evidence layout, see references/design-and-figures.md:
-  0.00-0.60  banner: section number and name (24 pt white), steps (19 pt) or logo on the right
-  0.70-1.65  headline: one assertion vertically centred in its slot (22–28 pt bold)
-  1.75-6.90  evidence: figures (often two or three panels), table, flowchart or formula; text only for what
-             the evidence does not show (TOP, BOTTOM)
+Page anatomy (inches, 13.333 x 7.5), assertion-evidence layout, see references/design-and-figures.md.
+Default "clean" header on blank decks (no banner, so the evidence gets the room):
+  0.30-1.25  headline: one assertion, the only large bold text on the page (22–28 pt)
+  1.40-6.90  evidence: figures, table, flowchart or formula; text only for what the evidence does not show
+             (TOP, BOTTOM)
   7.02       footer: citations "Author (Year)" (12 pt grey) and page number
+Optional header_style="banner" (accent band with the section name, TOP 1.75) for long talks and defences;
+"minimal" is chosen automatically on school templates.
 
 Usage:
     import sys; sys.path.insert(0, "<skill-dir>/scripts")
@@ -31,7 +33,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
 
 W, H = 13.333, 7.5
-TOP, BOTTOM = 1.75, 6.9
+TOP, BOTTOM = 1.40, 6.9  # updated by configure() and new_presentation() for the header style
 HEADLINE_PT = 28
 EMU_IN = 914400
 
@@ -49,14 +51,21 @@ THEME = {
     "blank_layout": None,  # cover/outline/section/question layout (None: Blank/空白/plainest, never content layout)
     "header_top": 0.22,    # top of the kicker in minimal mode (in); raise to clear a template's top banner
     "footer_y": 7.02,      # top of the footer (in); lower to clear a template's bottom bar (also updates BOTTOM)
-    "header_style": None,  # None = auto ("banner" on blank decks, "minimal" on templates); or force "banner"/"minimal"
+    "header_style": None,  # None = auto ("clean" on blank decks, "minimal" on templates); or "clean"/"banner"/"minimal"
 }
 FONTS = {"zh": {"latin": "Microsoft YaHei", "ea": "微软雅黑"}, "en": {"latin": "Arial", "ea": "Arial"}}
-_STATE = {"auto_header": "banner"}
+_STATE = {"auto_header": "clean"}
 
 
 def _header_style():
     return THEME["header_style"] or _STATE["auto_header"]
+
+
+def _set_bounds():
+    """TOP and BOTTOM of the evidence area for the current header style and template offsets."""
+    global TOP, BOTTOM
+    TOP = round(THEME["header_top"] + (1.18 if _header_style() == "clean" else 1.53), 2)
+    BOTTOM = round(THEME["footer_y"] - 0.12, 2)
 
 LABELS = {
     "zh": {"outline": "汇报提纲", "numerals": "一二三四五六", "end": "敬请批评指正",
@@ -72,15 +81,13 @@ def configure(**kw):
     configure(lang="en") switches to an English talk: Arial for all text unless fonts are given; lang="zh" switches
     back to Microsoft YaHei. configure(layout=5, header_top=1.0, footer_y=6.84) adapts content slides to a school
     template's free band (also updates TOP and BOTTOM)."""
-    global TOP, BOTTOM
     unknown = set(kw) - set(THEME)
     if unknown:
         raise KeyError(f"unknown theme keys: {sorted(unknown)}")
     if "lang" in kw:
         kw = {**FONTS[kw["lang"]], **kw}
     THEME.update(kw)
-    TOP = round(THEME["header_top"] + 1.53, 2)
-    BOTTOM = round(THEME["footer_y"] - 0.12, 2)
+    _set_bounds()
 
 
 def label(key):
@@ -130,7 +137,8 @@ def new_presentation(template=None, clean_prompts=True):
     dummy prompt text inside non-placeholder layout groups (e.g. '单击添加您的标题') is cleared automatically.
     Run inspect_template.py first to see the template's layouts and where its decorations sit."""
     _SECTION["number"] = None
-    _STATE["auto_header"] = "minimal" if template else "banner"
+    _STATE["auto_header"] = "minimal" if template else "clean"
+    _set_bounds()
     prs = Presentation(template) if template else Presentation()
     if template:
         sld_ids = prs.slides._sldIdLst
@@ -311,6 +319,85 @@ def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align
     return tb
 
 
+def add_items(slide, x, y, w, h, items, style="num", size=20, anchor="m", spacing=1.22,
+              gap=0.22, label_w=None, color=None, accent_color=None):
+    """Structured bulletless list with hanging alignment — avoids default '•' dots and monotonous inline bold text.
+    items: list of str, or list of (label, body) tuples (required for style='stack' and style='kv').
+    style:
+      'num'    — fixed left accent numerals ('01', '02', ...) + hanging-aligned body column
+      'dash'   — refined '—' marker in accent colour + hanging-aligned body column
+      'square' — crisp '▪' marker in accent colour + hanging-aligned body column
+      'arrow'  — crisp '▸' marker in accent colour + hanging-aligned body column
+      'stack'  — two-tier: accent bold short title on line 1, clean dark body directly below
+      'kv'     — two-column key–value alignment (fixed left key column, left-aligned right value)
+    anchor='m' vertically centres the whole list inside (y .. y+h) so short lists never leave bottom dead space."""
+    if not items:
+        return []
+    ac = accent_color or THEME["accent"]
+    ic = color or THEME["ink"]
+    # Normalize items to (head, body) pairs
+    norm = []
+    for idx, it in enumerate(items, 1):
+        if isinstance(it, (tuple, list)) and len(it) == 2:
+            norm.append((str(it[0]), str(it[1])))
+        else:
+            s_it = str(it)
+            if style == "num":
+                norm.append((f"{idx:02d}", s_it))
+            elif style in ("dash", "square", "arrow"):
+                norm.append(({"dash": "—", "square": "▪", "arrow": "▸"}[style], s_it))
+            else:
+                norm.append(("", s_it))
+
+    def _est_lines(txt, sz, col_w):
+        tw = text_width(keep_units(txt), sz)
+        return max(1, int(tw / max(col_w - 0.05, 0.5)) + (1 if tw > max(col_w - 0.05, 0.5) else 0))
+
+    if style == "stack":
+        head_sz = max(16, size - 2)
+        item_hs = []
+        for head, body in norm:
+            hh = (head_sz * 1.25 / 72) if head else 0.0
+            bh = _est_lines(body, size, w) * size * 1.25 * spacing / 72
+            item_hs.append((hh, bh, hh + bh + (0.04 if head else 0.0)))
+        total_h = sum(t[2] for t in item_hs) + gap * (len(norm) - 1)
+        cur_y = y + (max(0.0, h - total_h) / 2 if anchor == "m" else (max(0.0, h - total_h) if anchor == "b" else 0.0))
+        shapes = []
+        for (head, body), (hh, bh, th) in zip(norm, item_hs):
+            if head:
+                shapes.append(add_textbox(slide, x, cur_y, w, hh + 0.06, head, size=head_sz, bold=True,
+                                          color=ac, anchor="t", spacing=1.0))
+            shapes.append(add_textbox(slide, x, cur_y + hh + (0.04 if head else 0.0), w, bh + 0.08, body,
+                                      size=size, color=ic, anchor="t", spacing=spacing))
+            cur_y += th + gap
+        return shapes
+
+    # Hanging-column styles: num / dash / square / arrow / kv
+    if label_w is None:
+        if style == "num":
+            lw = 0.52
+        elif style in ("dash", "square", "arrow"):
+            lw = 0.34
+        else:  # kv
+            lw = min(w * 0.38, max(1.15, max(text_width(keep_units(hd), size) for hd, _ in norm) + 0.28))
+    else:
+        lw = label_w
+    col_gap = 0.14 if style != "kv" else 0.22
+    bw = max(0.8, w - lw - col_gap)
+    item_hs = [max(size * 1.35 / 72, _est_lines(body, size, bw) * size * 1.25 * spacing / 72) for _, body in norm]
+    total_h = sum(item_hs) + gap * (len(norm) - 1)
+    cur_y = y + (max(0.0, h - total_h) / 2 if anchor == "m" else (max(0.0, h - total_h) if anchor == "b" else 0.0))
+    shapes = []
+    for (head, body), ih in zip(norm, item_hs):
+        h_sz = size if style != "num" else max(size, 20)
+        shapes.append(add_textbox(slide, x, cur_y, lw, ih + 0.06, head, size=h_sz, bold=True, color=ac,
+                                  align="l", anchor="t", spacing=1.0, wrap=False))
+        shapes.append(add_textbox(slide, x + lw + col_gap, cur_y, bw, ih + 0.08, body, size=size, color=ic,
+                                  align="l", anchor="t", spacing=spacing))
+        cur_y += ih + gap
+    return shapes
+
+
 # ---------------------------------------------------------------- shapes
 def add_box(slide, x, y, w, h, fill=None, line=None, line_pt=1.25, shape=MSO_SHAPE.RECTANGLE, radius=None, alpha=None):
     """Flat shape without shadow. fill=None leaves it unfilled; line=None leaves it without outline."""
@@ -388,10 +475,14 @@ def add_term(slide, x, y, w, head, text, head_w=2.2, h=1.05, size=24, color=None
 
 # ---------------------------------------------------------------- page template
 def _kicker(slide, kicker, section=None):
-    """Top bar: in 'banner' mode a compact 0.60 in full-width accent band with clear white text (no nested chips);
-    in 'minimal' mode (default for school templates) a small accent chip and coloured text on white."""
+    """Section label above the headline. 'clean' shows none: the headline carries the page. 'banner' is a compact
+    0.60 in full-width accent band with white text; 'minimal' (school templates) a small accent chip and coloured
+    text on white."""
+    style = _header_style()
+    if style == "clean":
+        return
     x = 0.50
-    if _header_style() == "banner":
+    if style == "banner":
         add_box(slide, 0, 0, W, 0.60, THEME["accent"])
         text = f"{section}. {kicker}" if section else kicker
         kw = min(6.0, max(2.6, text_width(text, 24) + 0.45))
@@ -406,45 +497,61 @@ def _kicker(slide, kicker, section=None):
 
 
 def add_header(slide, kicker, headline=None, logo=None, section=None):
-    """Kicker (compact accent banner or section chip) above the headline (assertion on white, auto-fitted to avoid
-    awkward orphan wraps)."""
-    banner = _header_style() == "banner"
+    """Section label (none, banner or chip, by header style) and the headline (assertion on white, auto-fitted to
+    avoid awkward orphan wraps)."""
+    style = _header_style()
+    banner = style == "banner"
     y0 = 0.24 if banner else THEME["header_top"]
     _kicker(slide, kicker, section)
+    logo_w = 0.0
     if logo:
         with Image.open(logo) as im:
             ratio = im.size[0] / im.size[1]
         hh = 0.42 if banner else 0.45
         ly = 0.09 if banner else max(0.10, y0 - 0.07)
-        slide.shapes.add_picture(logo, I(W - 0.40 - hh * ratio), I(ly), I(hh * ratio), I(hh))
+        logo_w = hh * ratio
+        slide.shapes.add_picture(logo, I(W - 0.40 - logo_w), I(ly), I(logo_w), I(hh))
     if headline:
-        lines, hsz = fit_headline(headline, W - 1.0, HEADLINE_PT)
+        # In 'clean' the logo shares the headline row, so the headline gives it room.
+        width = W - 1.0 - (logo_w + 0.3 if style == "clean" and logo else 0)
+        lines, hsz = fit_headline(headline, width, HEADLINE_PT)
         # Centre the text itself, so fitting a long headline never pulls it towards the banner.
-        top = 0.70 if banner else y0 + 0.48
+        top = {"banner": 0.70, "clean": y0 + 0.08}.get(style, y0 + 0.48)
         sp = 1.08 if isinstance(lines, list) and len(lines) > 1 else 1.0
-        add_textbox(slide, 0.50, top, W - 1.0, 0.95, lines, size=hsz, bold=True, anchor="m", spacing=sp)
+        add_textbox(slide, 0.50, top, width, 0.95, lines, size=hsz, bold=True, anchor="m", spacing=sp)
 
 
 def add_stepbar(slide, steps, k, x0=7.6, right_pad=None):
-    """Progressive sub-steps within the current section, flush-right on the top banner (or kicker row):
-    steps = short names, k = current (0-based). Top-right logo and stepbar are mutually exclusive: keep the
-    logo on the cover only so content-slide stepbars align cleanly to the right margin. Auto-avoids a locked
-    template logo if present on the layout; pass right_pad to reserve custom width."""
-    banner = _header_style() == "banner"
-    if banner:
-        right_edge = W - (0.50 if right_pad is None else right_pad)
-        has_logo = right_pad is not None and right_pad > 0.50
-        if right_pad is None:
-            for sh in list(slide.shapes) + list(slide.slide_layout.shapes):
-                try:
-                    is_pic = sh.shape_type == MSO_SHAPE_TYPE.PICTURE
-                except Exception:
-                    is_pic = False
-                if is_pic and sh.top is not None and sh.left is not None:
-                    if (sh.top / EMU_IN) < 0.85 and (sh.left / EMU_IN) > W * 0.60:
-                        right_edge = min(right_edge, sh.left / EMU_IN - 0.30)
-                        has_logo = True
-        # Reserve actual room for the left kicker (compact '1. 章名' when a right logo is also present)
+    """Progressive sub-steps within the current section, flush right at the top: steps = short names, k = current
+    (0-based). 'banner': white text on the band; 'clean': small grey text above the headline, the current step in
+    the accent colour; 'minimal': chips from x0. A top-right logo and the stepbar are mutually exclusive: keep the
+    logo on the cover. A locked template logo is avoided automatically; pass right_pad to reserve custom width."""
+    style = _header_style()
+    if style == "minimal":
+        x1 = W - (0.40 if right_pad is None else right_pad)
+        gap = 0.05
+        y0, bh = THEME["header_top"], 0.38
+        bw = (x1 - x0 - gap * (len(steps) - 1)) / len(steps)
+        for i, name in enumerate(steps):
+            on = i == k
+            b = add_box(slide, x0 + i * (bw + gap), y0, bw, bh, THEME["accent"] if on else "EEF1EF",
+                        shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.2)
+            shape_text(b, f"{i + 1} {name}", 15, color="FFFFFF" if on else THEME["muted"], bold=on, fit=True)
+        return
+    banner = style == "banner"
+    right_edge = W - (0.50 if right_pad is None else right_pad)
+    has_logo = right_pad is not None and right_pad > 0.50
+    if right_pad is None:
+        for sh in list(slide.shapes) + list(slide.slide_layout.shapes):
+            try:
+                is_pic = sh.shape_type == MSO_SHAPE_TYPE.PICTURE
+            except Exception:
+                is_pic = False
+            if is_pic and sh.top is not None and sh.left is not None:
+                if (sh.top / EMU_IN) < 0.85 and (sh.left / EMU_IN) > W * 0.60:
+                    right_edge = min(right_edge, sh.left / EMU_IN - 0.30)
+                    has_logo = True
+    if banner:  # leave room for the section name on the band ('1. 章名' when a right logo is also present)
         left_clear = 4.00 if has_logo else 6.50
         for sh in slide.shapes:
             if sh.has_text_frame and sh.top is not None and (sh.top / EMU_IN) < 0.55 and (sh.left or 0) / EMU_IN < 1.5:
@@ -452,51 +559,49 @@ def add_stepbar(slide, steps, k, x0=7.6, right_pad=None):
                 if kt:
                     left_clear = max(3.20, 0.50 + text_width(kt, 24) + 0.55)
                     break
-        sz, sep_w = 19, 0.34
-        max_w = max(2.2, right_edge - left_clear)
-        while sz > 13:
-            widths = [text_width(st, sz) + 0.14 for st in steps]
-            if sum(widths) + sep_w * (len(steps) - 1) <= max_w:
-                break
-            sz -= 1
-        else:
-            widths = [text_width(st, sz) + 0.14 for st in steps]
-        dim_col = _blend(THEME["accent"], "FFFFFF", 0.60)
+        sz0, y, h = 19, 0.05, 0.46
+        on_col, dim_col = "FFFFFF", _blend(THEME["accent"], "FFFFFF", 0.60)
         sep_col = _blend(THEME["accent"], "FFFFFF", 0.74)
-        x = right_edge - (sum(widths) + sep_w * (len(steps) - 1))
-        for i, name in enumerate(steps):
-            on = i == k
-            w = widths[i]
-            add_textbox(slide, x, 0.05, w, 0.46, name, size=sz, bold=on, color="FFFFFF" if on else dim_col,
-                        align="c", anchor="m", spacing=1.0, wrap=False)
-            if on:
-                add_box(slide, x + 0.06, 0.50, w - 0.12, 0.03, "FFFFFF")
-            x += w
-            if i < len(steps) - 1:
-                add_textbox(slide, x, 0.03, sep_w, 0.46, "›", size=sz + 5, bold=False, color=sep_col,
-                            align="c", anchor="m", spacing=1.0, wrap=False)
-                x += sep_w
-        return
-    x1 = W - (0.40 if right_pad is None else right_pad)
-    gap = 0.05
-    y0, bh = THEME["header_top"], 0.38
-    bw = (x1 - x0 - gap * (len(steps) - 1)) / len(steps)
+    else:
+        left_clear = W * 0.45
+        sz0, y, h = 14, 0.03, 0.27
+        on_col, dim_col = THEME["accent"], THEME["muted"]
+        sep_col = _blend(THEME["muted"], "FFFFFF", 0.45)
+    sz, sep_w = sz0, 0.34 * sz0 / 19
+    max_w = max(2.2, right_edge - left_clear)
+    while sz > sz0 - 6:
+        widths = [text_width(st, sz) + 0.14 for st in steps]
+        if sum(widths) + sep_w * (len(steps) - 1) <= max_w:
+            break
+        sz -= 1
+    else:
+        widths = [text_width(st, sz) + 0.14 for st in steps]
+    x = right_edge - (sum(widths) + sep_w * (len(steps) - 1))
     for i, name in enumerate(steps):
         on = i == k
-        b = add_box(slide, x0 + i * (bw + gap), y0, bw, bh, THEME["accent"] if on else "EEF1EF",
-                    shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.2)
-        shape_text(b, f"{i + 1} {name}", 15, color="FFFFFF" if on else THEME["muted"], bold=on, fit=True)
+        w = widths[i]
+        add_textbox(slide, x, y, w, h, name, size=sz, bold=on, color=on_col if on else dim_col,
+                    align="c", anchor="m", spacing=1.0, wrap=False)
+        if on:
+            add_box(slide, x + 0.06, y + h - 0.01, w - 0.12, 0.03 if banner else 0.02, on_col)
+        x += w
+        if i < len(steps) - 1:
+            add_textbox(slide, x, y - 0.02, sep_w, h, "›", size=sz + 5, bold=False, color=sep_col,
+                        align="c", anchor="m", spacing=1.0, wrap=False)
+            x += sep_w
 
 
 def add_footer(slide, cite, number):
     """cite: "Zheng et al. (2022)；王悦等 (2022)" — author and year only."""
     fy = THEME["footer_y"]
-    if _header_style() == "banner":
+    style = _header_style()
+    if style == "banner":
         add_box(slide, 0, H - 0.06, W, 0.06, THEME["accent"])
     if cite:
         add_textbox(slide, 0.50, fy, 10.8, 0.32, cite, size=12, color=THEME["muted"], anchor="m", spacing=1.0)
-    add_textbox(slide, 11.83, fy, 1.0, 0.32, str(number), size=12, bold=True, color=THEME["accent"], align="r",
-                anchor="m", spacing=1.0)
+    clean = style == "clean"
+    add_textbox(slide, 11.83, fy, 1.0, 0.32, str(number), size=12, bold=not clean,
+                color=THEME["muted"] if clean else THEME["accent"], align="r", anchor="m", spacing=1.0)
 
 
 _SECTION = {"number": None}  # set by set_section or section_slide, shown on the kicker chip of the pages that follow
@@ -838,7 +943,8 @@ def outline_slide(prs, parts, notes="", heading=None, numerals=None):
     heading, numerals = heading or label("outline"), numerals or label("numerals")
     s = add_blank_slide(prs, layout=THEME["blank_layout"])
     add_box(s, 0, 0, 4.3, H, THEME["accent"])
-    add_textbox(s, 0.6, 3.05, 3.4, 1.2, heading, size=40, bold=True, color="FFFFFF", anchor="m", spacing=1.0)
+    add_textbox(s, 0.3, 3.05, 3.7, 1.2, heading, size=40, bold=True, color="FFFFFF", align="c", anchor="m",
+                spacing=1.0)
     n = len(parts)
     dy = min(1.3, 5.6 / n)
     y0 = (H - dy * n) / 2
@@ -875,21 +981,28 @@ def end_slide(prs, text=None, notes=""):
     return s
 
 
-def conclusion_slide(prs, points, kicker=None, headline=None, closing=None, notes=""):
-    """Last slide of the talk, left on screen during questions: numbered conclusions (str, or a list of runs as in
-    add_textbox), each one full sentence with its key number that fits on one line, answering the questions of the opening; one closing line at the bottom. The evidence
-    behind each conclusion is said in the script, not set in small type under it."""
-    s = content_slide(prs, kicker or label("conclusions"), headline or label("conclusions"), None, notes, section="")
+def conclusion_slide(prs, points, headline, figure=None, cite=None, kicker=None, notes=""):
+    """Last slide of the talk, left on screen during questions.
+    headline: the one sentence the audience should take home (the talk's message, not the word "结论").
+    points: 2–4 numbered lines (str, or a list of runs as in add_textbox) that answer the opening question with their
+    key numbers and end with what the result means or what comes next.
+    figure: the key result figure, on the right, so the page is recognisable during questions.
+    Thanks and the invitation to ask are said in the script, not set in large type at the bottom."""
+    s = content_slide(prs, kicker or label("conclusions"), headline, cite, notes, section="")
+    size = 24 if figure else 28
+    text_w = 5.9 if figure else W - 1.9
     n = len(points)
-    closing_y = BOTTOM - 0.75
-    dy = min(1.3, (closing_y - TOP - 0.35) / n)
+    dy = min(1.35, (BOTTOM - TOP - 0.2) / n)
+    y0 = TOP + (BOTTOM - TOP - dy * n) / 2
     for k, pt in enumerate(points):
-        y = TOP + 0.1 + dy * k
-        add_textbox(s, 0.6, y, 0.8, dy, str(k + 1), size=32, bold=True, color=THEME["accent"], anchor="m",
+        y = y0 + dy * k
+        add_textbox(s, 0.5, y, 0.6, dy, str(k + 1), size=size, bold=True, color=THEME["accent"], anchor="m",
                     spacing=1.0)
-        add_textbox(s, 1.4, y, W - 2.0, dy, pt if isinstance(pt, str) else [pt], size=28, anchor="m", spacing=1.1)
-    add_textbox(s, 0.6, closing_y, W - 1.2, 0.6, closing or label("end"), size=28, bold=True, color=THEME["accent"],
-                align="c", anchor="m")
+        lines = split_two_lines(keep_units(pt), size, text_w) if isinstance(pt, str) else [pt]  # break at a comma
+        add_textbox(s, 1.1, y, text_w, dy, lines, size=size, anchor="m", spacing=1.12)
+    if figure:
+        fx = 1.1 + text_w + 0.4
+        add_picture_fit(s, figure, fx, TOP, W - 0.5 - fx, BOTTOM - TOP, ha="r", va="m")
     return s
 
 

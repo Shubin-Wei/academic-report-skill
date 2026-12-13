@@ -7,7 +7,8 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # ---------------------------------------------------------------- 0. Configure & template
 # import ppt_helpers as H
 # H.configure(accent="00552D", accent2="C55A11", pale="EAF3EE", fig_dir="figures", lang="zh")
-# H.configure(header_style="minimal")                      # switch off compact top banner (auto on templates)
+# Default header is "clean": no banner, headline at the top, evidence from H.TOP = 1.40 in.
+# H.configure(header_style="banner")                       # accent band with "1. 章名" (long talks, defences)
 # H.configure(lang="en")                                   # switches to Arial and English labels
 # H.configure(latin="Source Han Sans SC", ea="思源黑体")    # Linux / Source Han Sans
 #
@@ -16,14 +17,15 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # prs = H.new_presentation("school_template.pptx")         # strips sample slides, sections & group prompts
 # prs = H.new_presentation()                               # blank 16:9 white deck
 
-# ---------------------------------------------------------------- 1. Cover, outline & section control
-# H.title_slide(prs, ["主标题"], "汇报人：姓名", "学院 / 单位", date="2026 年 12 月",
+# ---------------------------------------------------------------- 1. Cover, core question, sections
+# H.title_slide(prs, ["主标题"], "汇报人：姓名", "学院 / 单位", date="2026年12月",
 #               venue="会议名", photo="cover.jpg", logo="logo.png", notes="开场讲稿")
-# Optional roadmap, not a list of speaker assignments.
+# The question the talk answers, on its own page at the end of the background (before methods and results):
+# H.question_slide(prs, "核心科学问题一句话？", notes="引出问题的讲稿")
+# Talks of 20 min or more and defences only: roadmap and divider pages (with header_style="banner"):
 # H.outline_slide(prs, ["破裂范围", "滑动阻力", "动力学机制", "地质约束"], notes="提纲讲稿")
-# H.set_section(1)                                         # <=15 min talk: kicker chip only, no divider slide
-# H.section_slide(prs, 2, "数据与方法", notes="过渡讲稿")   # >=20 min talk / defence: full-accent divider slide
-# H.question_slide(prs, "核心问题？", kicker="结果", notes="停顿引出关键结果")
+# H.section_slide(prs, 2, "数据与方法", notes="过渡讲稿")
+# H.set_section(1)                                         # section number on the banner, without a divider
 
 # ---------------------------------------------------------------- 2. Full-width figure + marks / callout
 # s = H.content_slide(prs, "结果", "一句话论断（不超过两行）", "Author et al. (2024)", notes="讲稿")
@@ -39,19 +41,18 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # H.add_spotlight(s, fig, 0.0, 0.0, 0.45, 1.0)             # dims everything OUTSIDE (0..0.45)
 # H.add_dim(s, fig, 0.32, 0.38, 0.99, 0.84)                # dims ONLY the specified box (keeps axes & legend crisp)
 
-# ---------------------------------------------------------------- 4. Left figure + right table or clean notes
+# ---------------------------------------------------------------- 4. Left figure + right table or structured items
 # s = H.content_slide(prs, "数据与方法", "观测设计：12个站点、3年连续记录", None, notes="讲稿")
 # fig = H.add_picture_fit(s, "fig_site", 0.5, H.TOP, 7.6, H.BOTTOM - H.TOP, ha="l")
 # rx = fig[0] + fig[2] + 0.40  # ALWAYS derive right column from actual placed image width (height-limited figs shrink!)
 # H.add_three_line_table(s, [["数据", "数量", "时段"], ["站点", "12 个", "2022–2024"]],
 #                        rx, H.TOP + 0.6, H.W - 0.5 - rx, 2.6, col_widths=[2.0, 1.1, 2.0], size=18)
-# Or clean bulletless notes vertically centred to the figure (avoid default • dots and bottom dead space):
-# notes_paras = [
-#     [("样本范围　", {"bold": True, "color": H.THEME["accent"]}), ("n = 120，涵盖 3 个夏季", {})],
-#     [("控制变量　", {"bold": True, "color": H.THEME["accent"]}), ("海拔、风速与背景气温", {})],
-# ]
-# H.add_textbox(s, rx, fig[1], H.W - 0.5 - rx, fig[3], notes_paras, size=20, anchor="m", after=14)
-# For two stacked left figures (e.g. before/after), align two separate right textboxes to top fig & bottom fig!
+# Or bulletless structured lists via add_items (vary styles across slides; avoid default • dots & inline bold walls):
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], ["主断层沿沉积层延伸", "上盘推覆诱发滑塌"], style="num")
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("1999年", "震前基线"), ("2011年3月", "震后11天")], style="kv")
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("样本范围", "n = 120"), ("限制", "不排除余滑")], style="stack")
+# Other markers with hanging indent: style="dash" (—), style="square" (▪), style="arrow" (▸).
+# For two stacked left figures (before/after), align two separate right add_items blocks to top fig & bottom fig!
 
 # ---------------------------------------------------------------- 5. Multi-panel figure row (a)(b) + shared line
 # s = H.content_slide(prs, "结果", "两组标度关系对比", "Author (2024)", notes="讲稿")
@@ -62,7 +63,7 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # figs = H.add_figure_row(s, ["fig_a", "fig_b"], 0.5, H.TOP, H.W - 1.0, H.BOTTOM - H.TOP - 0.52, captions=caps)
 # H.add_figure_source(s, figs[0], "Smith (2021)")          # per-figure citation when sources differ
 # H.add_textbox(s, 0.5, H.BOTTOM - 0.45, H.W - 1.0, 0.42, "差值 0.17（95% CI 0.12–0.21）",
-#               size=20, bold=True, color=H.THEME["accent"], align="c", anchor="m")
+#               size=20, align="c", anchor="m")              # regular weight: the headline is the only bold line
 
 # ---------------------------------------------------------------- 6. Flowchart + data trace + stepbar
 # steps = ["采集", "质控", "建模", "检验"]
@@ -70,8 +71,8 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # H.add_flow(s, steps, 0.6, H.TOP + 0.05, H.W - 1.2, box_h=0.75,
 #            details=[["1 Hz", "连续记录"], ["剔除异常", "约 6%"], ["25 m 分箱", "指数拟合"], ["交叉验证", "对比模型"]])
 # H.add_picture_fit(s, "fig_trace", 0.6, 3.95, H.W - 1.2, H.BOTTOM - 3.95, ha="c")
-# On follow-up slides within a section, keep left kicker concise ("1. 地震成像") and put progressive sub-steps
-# flush-right; keep the logo on the cover only (stepbar and logo are mutually exclusive on content banners):
+# On the follow-up slides of the same steps, show where we are, flush right at the top (small grey text in
+# "clean", white on the band in "banner"); keep the logo on the cover only:
 # H.add_stepbar(s, steps, 2)
 
 # ---------------------------------------------------------------- 7. Formula (STIX serif) + term blocks + schematic
@@ -90,7 +91,10 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 #                        highlight_rows=[2], bold_cells=[(2, 1), (2, 2)])
 
 # ---------------------------------------------------------------- 9. Conclusion, references & safe save
-# H.conclusion_slide(prs, ["主要发现及范围", "仍需验证的问题"], headline="一句话总括结论", notes="收尾讲稿")
+# Headline = the one sentence to take home; points answer the opening question and end with meaning or next step;
+# the key result figure stays on screen during questions. Thanks are said, not shown.
+# H.conclusion_slide(prs, ["发现及其范围", "意义", "下一步"], "全场带走的一句话", figure="fig_key",
+#                    cite="Author (2024)", notes="收尾讲稿")
 # H.ref_slide(prs, ["作者, 2024. 题名[J]. 期刊, 1(1): 1–10. DOI: ..."])
 # print(H.save(prs, "talk.pptx"))                          # records sha256; writes talk_v2.pptx if hand-edited
 
@@ -105,4 +109,10 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # boxes = H.add_detail_pair(s, "residual", regions, 0.5, H.TOP + 2.35, H.W - 1, H.BOTTOM - H.TOP - 2.35)
 # for (left, top, width, height), caption in zip(boxes, ["A　正断层附近", "B　海沟轴附近"]):
 #     H.add_textbox(s, left, top - 0.48, width, 0.42, caption, size=18, bold=True)
-# Add matching A/B labels beside the source boxes in clear space. Keep the scale/legend visible.
+# Same-page locator inset (NEVER write "对应上页虚线框" and expect the audience to remember the previous slide):
+# main = H.add_picture_fit(s, "fig_highres", 0.5, H.TOP, 7.6, 4.3, ha="l")
+# rx = main[0] + main[2] + 0.40
+# inset = H.add_picture_fit(s, "fig_parent", rx, H.TOP, H.W - 0.5 - rx, 1.65, ha="l")
+# H.add_mark(s, inset, 0.25, 0.05, 0.78, 0.85, color=H.THEME["accent2"], width=2.0)  # marks zoomed box on parent
+# H.add_items(s, rx, inset[1] + inset[3] + 0.25, H.W - 0.5 - rx, H.BOTTOM - (inset[1] + inset[3] + 0.25),
+#             [("逆冲解释", "白箭头主断层分出分支逆断层"), ("时间边界", "不排除11天余滑")], style="stack", anchor="t")

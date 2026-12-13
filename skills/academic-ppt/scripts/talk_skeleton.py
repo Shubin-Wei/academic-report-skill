@@ -34,14 +34,12 @@ H.configure(fig_dir="figures", lang="zh")  # template: add layout=..., header_to
 prs = H.new_presentation()                # or H.new_presentation("school_template.pptx")
 
 H.title_slide(prs, ["题目"], "汇报人：", "单位", date="", notes="")
-# Optional for short talks.
-# H.outline_slide(prs, ["研究背景", "数据与方法", "结果", "结论"], notes="")
 
-H.set_section(1)
 s = H.content_slide(prs, "研究背景", "页标题（明确对象或发现）", "Author et al. (2020)", notes="讲稿")
 # For narrow figures, plan matched details with recipes.py before fixing the layout.
 H.add_picture_fit(s, "fig01", 0.5, H.TOP, H.W - 1.0, H.BOTTOM - H.TOP)
+H.question_slide(prs, "这场汇报回答的问题？", notes="讲稿")
 
-H.conclusion_slide(prs, ["结论一", "结论二"], headline="一句话总括结论", notes="讲稿")
+H.conclusion_slide(prs, ["发现一（带关键数字）", "意义或下一步"], "全场带走的一句话", figure="fig01", notes="讲稿")
 H.ref_slide(prs, ["参考文献条目"])
 print(H.save(prs, "talk.pptx"))

@@ -6,7 +6,7 @@ An agent skill for academic presentations: group meetings, conference talks, cou
 
 ![Example slides generated with academic-ppt](assets/preview-en.png)
 
-*Sample slides from `examples/example_build.py --lang en` (simulated data): STIX formula + parameter schematic with a step bar, direct-labelled threshold comparison, paired log-log panels with bootstrap intervals, and the conclusion slide (take-home headline + key figure).*
+*Sample slides from `examples/example_build.py --lang en` (simulated data): flowchart + cleaned traverse, STIX formula + parameter schematic, direct-labeled threshold comparison, and multi-panel log-log scaling with paired bootstrap CI.*
 
 It does more than generate slides. It runs the whole process:
 
@@ -19,7 +19,7 @@ It does more than generate slides. It runs the whole process:
 - **Sources and citations**: every statement on screen and in the script is traced to a quoted sentence in its source; author–year citations on the slide, "Modified from …" for changed figures, a reference list in GB/T 7714—2015 or APA 7, and an automatic check that citations and the reference list match.
 - **Rehearse from a script, speak from cues**: a full script in the notes of each slide for rehearsal and timing, and a cue sheet (time, headline, opening line per slide) to speak from.
 - **No AI-template look**: layout follows the content; no big-number tiles, accent-bar cards, icons and emoji, gradients and glow, mood pictures or fake charts; no "Label: one long sentence" bullet rows or buzzwords; varied density and one focus per slide.
-- **Building blocks for research talks**: figure groups with (a)(b) panels, flowcharts with the data and parameters of each step, spotlight and partial-dim slides, question slides, section dividers for long talks, three-line tables with a highlighted row, formulas in a LaTeX-like STIX font. The default page has no banner: the headline sits at the top and the evidence gets about three quarters of the page; an accent banner with section names is optional for long talks and defences, and institution templates are respected.
+- **Building blocks for research talks**: figure groups with (a)(b) panels, flowcharts with the data and parameters of each step, spotlight and partial-dim slides, question slides, section dividers for long talks, three-line tables with a highlighted row, formulas in a LaTeX-like STIX font. a compact accent top banner with section names frames a white evidence canvas (a banner-free layout is available, and institution templates are respected).
 - **Checks**: an audit script for font sizes, word counts, overflow, overlap, stretched images, missing notes, headlines, citations, bold lines competing with the headline and the AI look; a render script for contact sheets, full-size pages and font fallback.
 
 ## Install

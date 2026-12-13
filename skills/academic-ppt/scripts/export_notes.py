@@ -20,9 +20,14 @@ import sys
 from pathlib import Path
 
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 STAMP_RE = re.compile(r"^\[≤ \d+:\d{2}\]\s*")
-SENTENCE_RE = re.compile(r".+?(?:[。！？!?]|[.](?=\s)|$)", re.S)
+# Do not split on common English abbreviations (et al., Fig., Dr., Prof., Eq., vs., e.g., i.e.)
+SENTENCE_RE = re.compile(
+    r".+?(?:[。！？!?]|(?<!\bal)(?<!\bFig)(?<!\bEq)(?<!\bDr)(?<!\bProf)(?<!\bvs)(?<!\be\.g)(?<!\bi\.e)[.](?=\s)|$)",
+    re.S,
+)
 CJK_RE = re.compile(r"[一-鿿]")
 CJK_GAP_RE = re.compile(r"(?<=[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef])\s+(?=[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef])")
 EMU_IN = 914400
@@ -35,15 +40,38 @@ def spoken_units(text, wpm):
     return len(re.findall(r"[一-鿿0-9A-Za-z]", text))
 
 
-def headline(slide):
-    """The page's headline: the longest text set in 20 pt or more near the top (the title on special pages)."""
+def _banner_bottom(slide, sw_in):
+    """Height (in) of a full-width top accent banner on content slides, else 0."""
+    best = 0.0
+    for sh in slide.shapes:
+        try:
+            is_auto = sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
+        except Exception:
+            is_auto = False
+        if is_auto and sh.top == 0 and (sh.width or 0) >= 0.98 * sw_in * EMU_IN:
+            h_in = (sh.height or 0) / EMU_IN
+            if 0.4 <= h_in <= 0.8:
+                best = max(best, h_in)
+    return best
+
+
+def _md_cell(text):
+    return " ".join(text.split()).replace("|", "\\|")
+
+
+def headline(slide, sw_in=13.333):
+    """The page's headline: the longest text set in 20 pt or more below any top banner (the title on special pages)."""
+    banner_end = _banner_bottom(slide, sw_in)
     found = []
     for sh in slide.shapes:
         if not sh.has_text_frame or not sh.text_frame.text.strip():
             continue
+        top_in = (sh.top or 0) / EMU_IN
+        if banner_end and top_in < banner_end - 0.05:
+            continue  # skip the section kicker on the top banner
         sizes = [r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs if r.font.size]
         if sizes and max(sizes) >= 20:
-            found.append(((sh.top or 0) / EMU_IN >= 1.7, -len(sh.text_frame.text), sh.text_frame.text))
+            found.append((top_in >= 1.7, -len(sh.text_frame.text), sh.text_frame.text))
     if not found:
         return ""
     return CJK_GAP_RE.sub("", " ".join(min(found)[2].split()))  # a line break between Chinese characters is no space
@@ -54,7 +82,8 @@ def opening(body):
     line = ""
     for m in SENTENCE_RE.finditer(body.strip()):
         line += m.group(0).strip() + ("" if CJK_RE.search(m.group(0)) else " ")
-        if len(re.findall(r"[一-鿿]|[A-Za-z0-9]+", line)) >= 12:
+        min_toks = 12 if CJK_RE.search(line) else 6
+        if len(re.findall(r"[一-鿿]|[A-Za-z0-9]+", line)) >= min_toks:
             break
     return line.strip()
 
@@ -80,6 +109,7 @@ def main():
     if not a.wpm and len(re.findall(r"[一-鿿]", all_notes)) < 0.5 * len(re.findall(r"[A-Za-z]+", all_notes)):
         a.wpm = 130
     rate = a.wpm or a.cpm
+    sw_in = (prs.slide_width or int(13.333 * EMU_IN)) / EMU_IN
     rows, elapsed, total_units = [], 0.0, 0
     for k, s in enumerate(prs.slides, 1):
         text = s.notes_slide.notes_text_frame.text if s.has_notes_slide else ""
@@ -92,7 +122,7 @@ def main():
             total_units += units
             if a.stamp and body.strip():
                 s.notes_slide.notes_text_frame.text = f"[≤ {mmss(start)}] {body}"
-        rows.append((k, units, None if backup else start, body, headline(s)))
+        rows.append((k, units, None if backup else start, body, headline(s, sw_in)))
 
     out = Path(a.out) if a.out else deck.with_name("讲稿.md")
     unit = "词" if a.wpm else "字"
@@ -109,7 +139,7 @@ def main():
             fo.write("| 页 | 到点 | 标题 | 开口 |\n|---|---|---|---|\n")
             for k, units, start, body, head in rows:
                 if start is not None:
-                    fo.write(f"| {k} | {mmss(start)} | {head} | {opening(body)} |\n")
+                    fo.write(f"| {k} | {mmss(start)} | {_md_cell(head)} | {_md_cell(opening(body))} |\n")
         print(f"已写出 {cue_out}")
     if a.stamp:
         timed = deck.with_name(f"{deck.stem}_timed{deck.suffix}")

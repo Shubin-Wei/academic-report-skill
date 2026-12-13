@@ -21,6 +21,7 @@ Usage:
     H.add_mark(s, fig, 0.40, 0.30, 0.62, 0.55)        # box on the figure, in fractions of the figure
     prs.save("talk.pptx")
 """
+import math
 import os
 import re
 
@@ -351,8 +352,8 @@ def add_items(slide, x, y, w, h, items, style="num", size=20, anchor="m", spacin
                 norm.append(("", s_it))
 
     def _est_lines(txt, sz, col_w):
-        tw = text_width(keep_units(txt), sz)
-        return max(1, int(tw / max(col_w - 0.05, 0.5)) + (1 if tw > max(col_w - 0.05, 0.5) else 0))
+        avail = max(col_w - 0.05, 0.5)
+        return sum(max(1, math.ceil(text_width(keep_units(seg), sz) / avail)) for seg in txt.split("\n"))
 
     if style == "stack":
         head_sz = max(16, size - 2)
@@ -391,8 +392,13 @@ def add_items(slide, x, y, w, h, items, style="num", size=20, anchor="m", spacin
     shapes = []
     for (head, body), ih in zip(norm, item_hs):
         h_sz = size if style != "num" else max(size, 20)
+        head_w = text_width(keep_units(head), h_sz)
+        while style == "kv" and h_sz > 15 and head_w > lw:
+            h_sz -= 1
+            head_w = text_width(keep_units(head), h_sz)
+        wrap_head = style == "kv" and head_w > lw
         shapes.append(add_textbox(slide, x, cur_y, lw, ih + 0.06, head, size=h_sz, bold=True, color=ac,
-                                  align="l", anchor="t", spacing=1.0, wrap=False))
+                                  align="l", anchor="t", spacing=1.0, wrap=wrap_head))
         shapes.append(add_textbox(slide, x + lw + col_gap, cur_y, bw, ih + 0.08, body, size=size, color=ic,
                                   align="l", anchor="t", spacing=spacing))
         cur_y += ih + gap
@@ -633,9 +639,17 @@ def save(prs, path):
     """Save the deck and record its hash in <path>.sha256. If the file on disk no longer matches the recorded hash,
     someone edited it in PowerPoint: it is kept, and this build is saved as <name>_v2.pptx (or _v3 ...) instead."""
     import hashlib
-    digest = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()  # noqa: E731
+
+    def digest(f):
+        with open(f, "rb") as fp:
+            return hashlib.sha256(fp.read()).hexdigest()
+
     stamp = path + ".sha256"
-    if os.path.exists(path) and (not os.path.exists(stamp) or open(stamp).read().strip() != digest(path)):
+    saved_hash = None
+    if os.path.exists(stamp):
+        with open(stamp, encoding="utf-8") as fp:
+            saved_hash = fp.read().strip()
+    if os.path.exists(path) and saved_hash != digest(path):
         root, ext = os.path.splitext(path)
         k = 2
         while os.path.exists(f"{root}_v{k}{ext}"):

@@ -170,14 +170,14 @@ class FigureTests(unittest.TestCase):
             H.add_picture_fit(s, panel, 0.5, 4.4, 5.2, 2.1, ha="l")
             H.add_textbox(s, 6.1, 2.0, 6.5, 4.5,
                           ["垂向放大2倍，绿线示震前海床", "复测距主震11天，不排除余滑"],
-                          size=20, bullets=True)
+                          size=20, bullets="•")
         out = self.path.with_suffix(".pptx")
         prs.save(out)
         result = subprocess.run([sys.executable, str(Path(H.__file__).with_name("audit_deck.py")), str(out)],
                                 text=True, capture_output=True, check=True)
         self.assertIn("封面日期是区间", result.stdout)
         self.assertIn("顶栏同时放了步骤条与右上角校徽", result.stdout)
-        self.assertIn("默认小圆点", result.stdout)
+        self.assertIn("圆形小圆点", result.stdout)
         self.assertIn("右栏文字下方留白过大", result.stdout)
 
     def test_outline_centered_add_items_and_cross_slide_caption_table_audits(self):
@@ -189,16 +189,23 @@ class FigureTests(unittest.TestCase):
         self.assertAlmostEqual((head_tb.left + head_tb.width / 2) / H.EMU_IN, 2.15, places=2)
         self.assertEqual(head_tb.text_frame.paragraphs[0].alignment, 2)  # PP_ALIGN.CENTER
 
-        # Verify add_items across all 4 core styles
+        # Verify native non-round PowerPoint bullets (square/diamond/arrow) + structured column styles
         for idx, (st, items) in enumerate([
+            ("square", ["第一条完整要点内容说明", "第二条完整要点内容说明"]),
+            ("diamond", ["第一条完整要点内容说明", "第二条完整要点内容说明"]),
             ("num", ["第一条要点内容", "第二条要点内容"]),
-            ("dash", ["第一条要点内容", "第二条要点内容"]),
             ("stack", [("逆冲解释", "白箭头为主断层"), ("时间边界", "不排除余滑")]),
             ("kv", [("1999年", "震前基线观测"), ("2011年", "震后复测剖面")]),
         ]):
             sc = H.content_slide(prs, "方法", f"分点样式验证 {idx + 1}", None, notes, section=1)
             shapes = H.add_items(sc, 7.0, 2.0, 5.5, 4.0, items, style=st)
-            self.assertGreaterEqual(len(shapes), 4)
+            if st in ("square", "diamond"):
+                self.assertEqual(len(shapes), 1)
+                xml_str = shapes[0]._element.xml
+                self.assertIn("buClr", xml_str)
+                self.assertIn('char="■"' if st == "square" else 'char="◆"', xml_str)
+            else:
+                self.assertGreaterEqual(len(shapes), 4)
 
         # Trigger cross-slide blind reference, oversized caption, footer crowding, and table header orphan wrap
         s_bad = H.content_slide(prs, "结果", "高分辨率剖面显示分支逆断层", "Kodaira et al. (2012)", notes, section=1)
@@ -218,6 +225,7 @@ class FigureTests(unittest.TestCase):
         self.assertIn("图下注脚过长", result.stdout)
         self.assertIn("过于贴近页脚", result.stdout)
         self.assertIn("表头(\"CMP间距\")可能单字折行", result.stdout)
+        self.assertNotIn("圆形小圆点", result.stdout)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@
   F7  字号下限: 页脚 <10 FAIL; 眉标与标题区 <12 FAIL; 表格 <12 FAIL, <16 WARN;
       正文 <12 FAIL, <20 WARN(图上 16-19 pt 的短标签和图题除外)
   F8  归一化字体族(<=3 种, 越界 FAIL / 不在白名单 WARN)
-  F9  有效字数(中文 >200 FAIL / >100 WARN; 英文 120 / 60 词; 结论页放宽 1.5 倍)
+  F9  有效字数(中文 >200 FAIL / >120 WARN; 英文 120 / 70 词; 结论页放宽 1.5 倍)
   F10 几何与图像(图片拉伸 FAIL / 画布越界 FAIL / 残留占位符 FAIL / 非 16:9 WARN)
   F11 标题论断: 超过两行, 或只是话题词(WARN)
   F12 页脚引用不是"作者 (年份)"、含 [1]/页码/图号、屏上写"作者认为/注："、中文句混用半角 ?/!(WARN)
@@ -31,7 +31,7 @@
       et al/等人/外文作者混写"等" 等写法(WARN)
   F16 大字下方的小字说明，区分重复导语与必要读图标记 (WARN)
   F17 细长图投影风险: 主体区内横向较宽但高度不足的图片 (WARN，需人眼复核)
-  F18 示例残留、假人名/内部协作元标签("成员A""（本部分）""衔接第×部分""课堂展示")、封面多日日期区间(WARN)
+  F18 示例残留、假人名/内部协作元标签("成员A""（本部分）""衔接第×部分""课堂展示")、封面多日日期区间或信息留空(WARN)
   F19 非有限数值与未展开占位符: 屏上、表格或备注中的 NaN/±Inf(可用 --allow-nan 豁免)及未展开的 {var} 格式串(FAIL);
       以及当前页所用母版/版式组合对象里残留的"单击添加您的标题"等提示文字(FAIL)
 
@@ -94,6 +94,10 @@ META_LABEL_RE = re.compile(
 )
 DATE_RANGE_RE = re.compile(
     r'(\d{1,2}\s*[–—\-~～]\s*\d{1,2}\s*日|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}\s*[–—\-]\s*\d{1,2}\b)',
+    re.I,
+)
+EMPTY_COVER_FIELD_RE = re.compile(
+    r'^(?:汇报人|报告人|主讲人|汇报小组|作者|单位|学院|日期|Presenter|Author|Affiliation|Date)\s*[:：]\s*$',
     re.I,
 )
 CROSS_SLIDE_REF_RE = re.compile(
@@ -408,11 +412,12 @@ def main():
     citations, ref_entries = {}, []
     deck_text = ' '.join(sh.text_frame.text for sl in prs.slides for sh in iter_shapes(sl.shapes) if sh.has_text_frame)
     en = len(CJK_RE.findall(deck_text)) < 0.5 * len(EN_WORD_RE.findall(CJK_RE.sub(' ', deck_text)))
-    words_warn, words_fail, head_max, head_min = (60, 120, 22, 4) if en else (100, 200, 36, 8)
+    words_warn, words_fail, head_max, head_min = (70, 120, 22, 4) if en else (120, 200, 36, 8)
     unit = '词' if en else '字'
     card_pages = {}
     middot_total = 0
     bullet_slides = []
+    dash_slides = []
     inline_bold_slides = []
     kicker_seq = []
     total_slides = len(prs.slides)
@@ -542,12 +547,13 @@ def main():
                 W(f'屏上不写"作者认为/作者解释/注：", 直接陈述: "{txt[:24]}"')
 
             is_footer_zone = (top_in >= sh_in - 0.85)
-            is_header_zone = (top_in < 1.35)
+            is_nav_chrome = (banner_end > 0 and top_in < banner_end - 0.05) or (is_clean_header and top_in < 0.35 and ('›' in txt or len(txt) <= 8))
+            is_header_zone = (top_in < header_end)
 
             w_cnt = effective_words(txt)
             if is_footer_zone and not is_table and CITE_BAD_RE.search(txt):
                 W(f'页脚引用只写"作者 (年份)", 期刊/图号/改自/许可记在说明里: "{txt[:40]}"')
-            if not is_footer_zone:
+            if not is_footer_zone and not is_nav_chrome:
                 body_words += w_cnt
             if not is_footer_zone and not is_header_zone:
                 non_header_words += w_cnt
@@ -732,6 +738,12 @@ def main():
         screen = ' '.join(slide_texts)
         if is_cover and DATE_RANGE_RE.search(screen):
             W(f'封面日期是区间("{DATE_RANGE_RE.search(screen).group(0)}"): 单场汇报请写具体单日或年月（如 2026年12月）')
+        if is_cover:
+            for t in slide_texts:
+                for ln in t.splitlines():
+                    ln = ln.strip()
+                    if EMPTY_COVER_FIELD_RE.match(ln):
+                        W(f'封面信息留空("{ln}"): 请补全具体信息，或在生成前先向用户确认')
         if not (is_cover or is_toc_or_thanks or is_reference):
             if CROSS_SLIDE_REF_RE.search(screen):
                 W(f'跨页指向("{CROSS_SLIDE_REF_RE.search(screen).group(0)}")需要听众记忆前/后页: 请在放大页角落同页配标框缩略母图')
@@ -763,15 +775,26 @@ def main():
             if inline_lead_cnt >= 2:
                 inline_bold_slides.append(i)
         if not (is_cover or is_toc_or_thanks or is_reference or is_conclusion):
-            has_bullet_dots = any(
+            has_round_bullets = any(
                 sh.has_text_frame and (
-                    any(p._p.find('.//' + A_NS + 'buChar') is not None for p in sh.text_frame.paragraphs)
+                    any(
+                        (bu := p._p.find('.//' + A_NS + 'buChar')) is not None
+                        and (bu.get('char') or '•') in ('•', '●', '◦', '○', '·')
+                        for p in sh.text_frame.paragraphs
+                    )
                     or sum(1 for p in sh.text_frame.paragraphs if p.text.lstrip().startswith(('• ', '•'))) >= 2
                 )
                 for sh in iter_shapes(s.shapes)
             )
-            if has_bullet_dots:
+            if has_round_bullets:
                 bullet_slides.append(i)
+            dash_markers = sum(
+                1 for sh in iter_shapes(s.shapes)
+                if sh.has_text_frame and body_start <= (sh.top or 0) / EMU_IN < sh_in - 0.65
+                and sh.text_frame.text.strip() in ('—', '–', '-')
+            )
+            if dash_markers >= 2:
+                dash_slides.append(i)
         if not is_reference:
             middot_total += screen.count('·')
             for t in slide_texts:
@@ -937,7 +960,9 @@ def main():
     if middot_total >= 5:
         warns.append(f'[全片] 中圆点"·"高频出现({middot_total} 处)，易显 AI 拼接味: 顶栏左侧只留"章号. 章名"，次级进度用右侧步骤条(add_stepbar)递进')
     if len(bullet_slides) >= 2:
-        warns.append(f'[全片] {len(bullet_slides)} 页使用默认小圆点"•"分点(页{",".join(map(str, bullet_slides))}): 建议用 add_items 改为无圆点悬挂样式(num/dash/stack/kv)')
+        warns.append(f'[全片] {len(bullet_slides)} 页使用圆形小圆点"•"分点(页{",".join(map(str, bullet_slides))}): 改用 PPT 原生非圆项目符号(add_items style="square"/"diamond"/"arrow", 如 ■/◆/»)')
+    if len(dash_slides) >= 2:
+        warns.append(f'[全片] {len(dash_slides)} 页用裸短横线"—"分条(页{",".join(map(str, dash_slides))})，略显简陋: 改用 PPT 原生项目符号(add_items style="square"/"diamond"/"arrow", 主色 ■/◆/»)或序号/双层样式')
     if len(inline_bold_slides) >= 3:
         warns.append(f'[全片] {len(inline_bold_slides)} 页均用"加粗短词+空格+长句"同行分点(页{",".join(map(str, inline_bold_slides))})，版式偏单调且二行易折回短词下: 建议用 add_items 在 num/dash/stack/kv 多种样式间交替选用')
     k_run, k_val = [], ''

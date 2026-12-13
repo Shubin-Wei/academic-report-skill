@@ -1,0 +1,18 @@
+# build: python ../../skills/academic-report/scripts/build_docx.py report.toml
+lang = "zh"
+kind = "report"
+title = "城市公园降温距离的指数衰减模型估计"
+title_en = "Estimating the Cooling Distance of Urban Parks with an Exponential Decay Model"
+md = "report.md"
+output = "report.docx"
+
+[page]
+header = "title-chapter"        # none | title | title-chapter
+chapter_new_page = true
+numbering = "chapter"           # 图 1.1；chapter-dash → 图 1-1；global → 图 1
+
+[cover]
+institution = "××大学"
+doc_type = "研究生课程报告"
+fields = [["课程名称", "城市气候学"], ["学生姓名", "张三"], ["学号", "20260001"], ["任课教师", "李四"]]
+date = "2026年12月"

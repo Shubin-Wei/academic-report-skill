@@ -1,0 +1,35 @@
+% 示例：用 assets/latex/zh 模板写的课程报告（与 ../docx 同一内容）
+% 编译：latexmk -xelatex main.tex（reportstyle.sty 复制自 skills/academic-report/assets/latex/zh/）
+\PassOptionsToPackage{no-math}{fontspec}
+\documentclass[zihao=-4,a4paper,oneside,openany,fontset=none]{ctexbook}
+\usepackage[authoryear]{reportstyle}
+\graphicspath{{../figures/}}
+
+\renewcommand\reporttitle{城市公园降温距离的指数衰减模型估计}
+\renewcommand\reporttitleen{Estimating the Cooling Distance of Urban Parks with an Exponential Decay Model}
+\renewcommand\institution{××大学}
+\renewcommand\doctype{研究生课程报告}
+\renewcommand\reportdate{2026年12月}
+\renewcommand\coverfields{%
+  \coverfield{课程名称}{城市气候学}
+  \coverfield{学生姓名}{张三}
+  \coverfield{学号}{20260001}
+  \coverfield{任课教师}{李四}
+}
+
+\begin{document}
+\frontmatter
+\makecover
+\input{chapters/abstract}
+\tableofcontents
+
+\mainmatter
+\input{chapters/ch1_introduction}
+\input{chapters/ch2_methods}
+\input{chapters/ch3_results}
+\input{chapters/ch4_discussion}
+\input{chapters/ch5_conclusions}
+
+\backmatter
+\bibliography{refs}
+\end{document}

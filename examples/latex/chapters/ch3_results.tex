@@ -1,0 +1,24 @@
+\chapter{结果}\label{chap:results}
+两个公园的降温幅度均随距边界距离增大而减小，大型公园的降温幅度在各距离上均高于小型公园（图~\ref{fig:decay}）。小型公园在 150--250 m 处出现若干负值，与模拟时加入的 0.15 °C 随机误差量级相当。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{decay.png}
+  \caption{两个公园边界外降温幅度随距离的变化（模拟数据）}\label{fig:decay}
+  \floatnote{注：圆圈为样带测点，实线为式~\eqref{eq:model} 的最小二乘拟合曲线。}
+\end{figure}
+
+拟合参数见表~\ref{tab:fit}。大型公园边界处降温 2.42 °C，特征衰减距离 166 m；小型公园分别为 1.30 °C 和 54 m。两公园 $L$ 的 95\% 置信区间分别为 150--180 m 和 40--75 m，互不重叠。以 0.2 °C 为阈值，大型公园的降温距离约 414 m，小型公园约 101 m。
+
+\begin{table}[H]
+  \centering
+  \caption{两个公园的指数衰减模型参数}\label{tab:fit}
+  \begin{tabular}{cccc}
+    \toprule
+    公园 & 面积/ha & $\Delta T_0$/°C（95\% 置信区间） & $L$/m（95\% 置信区间） \\
+    \midrule
+    大型公园 & 12 & 2.42（2.29--2.56） & 166（150--180） \\
+    小型公园 & 2  & 1.30（1.09--1.51） & 54（40--75） \\
+    \bottomrule
+  \end{tabular}
+\end{table}

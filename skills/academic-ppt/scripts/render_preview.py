@@ -17,6 +17,8 @@ LibreOffice 路线会保留 PDF, 并用 pdffonts 列出实际使用的字体: �
 输出: <deck同目录>/<deck名>_preview/ 下的 sheet*.png 或 page*.png
 """
 import argparse
+import hashlib
+import re
 import os
 import shutil
 import subprocess
@@ -42,23 +44,23 @@ def _load_badge_font(size=18):
 
 
 def _build_sheets(page_paths, outdir, thumb_w, thumb_h):
-    cols, rows_per_sheet = 4, 3
+    cols, rows_per_sheet = min(4, len(page_paths)), 3
     per = cols * rows_per_sheet
-    pad = 8
+    pad, caption = 8, 26
     font = _load_badge_font(16)
     sheets = []
     for si in range(0, len(page_paths), per):
         chunk = page_paths[si:si + per]
         rows = (len(chunk) + cols - 1) // cols
         canvas_w = cols * thumb_w + (cols + 1) * pad
-        canvas_h = rows * thumb_h + (rows + 1) * pad
+        canvas_h = rows * (thumb_h + caption) + (rows + 1) * pad
         sheet = Image.new('RGB', (canvas_w, canvas_h), '#F2F4F7')
         draw = ImageDraw.Draw(sheet)
         for j, (slide_idx, p) in enumerate(chunk):
             c = j % cols
             r = j // cols
             x = pad + c * (thumb_w + pad)
-            y = pad + r * (thumb_h + pad)
+            y = pad + r * (thumb_h + caption + pad) + caption
             with Image.open(p) as im:
                 im_rgb = im.convert('RGB')
                 if im_rgb.size != (thumb_w, thumb_h):
@@ -66,11 +68,11 @@ def _build_sheets(page_paths, outdir, thumb_w, thumb_h):
                 sheet.paste(im_rgb, (x, y))
             # 1px border to separate white-background slides cleanly
             draw.rectangle([x, y, x + thumb_w - 1, y + thumb_h - 1], outline='#C8CDD3', width=1)
-            # Top-left #NN badge
+            # Keep page numbers outside the artwork, especially the chapter heading.
             label = f'#{slide_idx:02d}'
             bbox = draw.textbbox((0, 0), label, font=font)
             tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-            bx, by = x + 6, y + 6
+            bx, by = x, y - caption
             draw.rectangle([bx, by, bx + tw + 10, by + th + 8], fill='#1C3D5A')
             draw.text((bx + 5, by + 3), label, fill='white', font=font)
         out_path = os.path.join(outdir, f'sheet{si // per}.png')
@@ -216,6 +218,21 @@ def _render_via_libreoffice(path, outdir, full_pages, allowed_fonts):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _prepare_preview(path, outdir):
+    """Keep sheets and full-size pages together only for identical input bytes."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as deck:
+        for block in iter(lambda: deck.read(1024 * 1024), b""):
+            digest.update(block)
+    stamp = Path(outdir, ".preview-sha256")
+    current = digest.hexdigest()
+    if stamp.is_file() and stamp.read_text().strip() != current:
+        for item in Path(outdir).iterdir():
+            if item.is_file() and re.fullmatch(r"(?:sheet[0-9]+|page[0-9]{3,})[.]png", item.name):
+                item.unlink()
+    stamp.write_text(current)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('pptx')
@@ -232,9 +249,7 @@ def main():
     base = os.path.splitext(os.path.basename(path))[0]
     outdir = a.out or os.path.join(os.path.dirname(path), base + '_preview')
     os.makedirs(outdir, exist_ok=True)
-    for f in os.listdir(outdir):  # stale images from an earlier render would be mistaken for this one
-        if f.endswith('.png') and (f.startswith('sheet') or f.startswith('page')):
-            os.remove(os.path.join(outdir, f))
+    _prepare_preview(path, outdir)
 
     try:
         _render_via_powerpoint(path, outdir, a.full)

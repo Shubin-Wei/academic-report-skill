@@ -1,0 +1,121 @@
+"""Run with python -m unittest discover -s tests. No paper PDFs or rendering engine required."""
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+from pptx import Presentation
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "academic-ppt" / "scripts"))
+import ppt_helpers as H
+from audit_deck import thin_panels, overlap_and_overflow
+from render_preview import _prepare_preview
+
+
+class FigureTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "transect.png"
+        Image.new("RGB", (2000, 160), "white").save(self.path)
+        self.prs = H.new_presentation()
+        self.slide = H.add_blank_slide(self.prs)
+
+    def test_same_scale_unequal_regions_and_native_crops(self):
+        left, right = H.add_detail_pair(self.slide, self.path,
+                                        [(0, 0, .2, 1), (.5, .1, .9, .9)], .5, 3, 12, 1.5)
+        self.assertAlmostEqual(left[2] * 2, right[2])
+        self.assertAlmostEqual(left[3] * .8, right[3])
+        self.assertGreaterEqual(right[0] - left[0] - left[2], .34999)
+        self.assertLessEqual(right[0] + right[2], 12.50001)
+        out = self.path.with_suffix(".pptx")
+        self.prs.save(out)
+        a, b = Presentation(out).slides[0].shapes
+        self.assertEqual(a.image.blob, self.path.read_bytes())
+        self.assertEqual(b.image.blob, a.image.blob)
+        self.assertAlmostEqual(a.crop_right, .8)
+        self.assertAlmostEqual(b.crop_left, .5)
+        self.assertAlmostEqual(b.crop_bottom, .1)
+        self.assertAlmostEqual(b.width / b.height, 800 / 128, places=4)
+
+    def test_invalid_crop_rejected_before_placing_either_panel(self):
+        for bad in [(0, 0, 0, 1), (0, .5, .9, .4), (-.01, 0, 1, 1), (0, 0, 1.1, 1)]:
+            with self.assertRaises(ValueError):
+                H.add_detail_pair(self.slide, self.path, [(0, 0, .1, 1), bad], 1, 3, 10, 2)
+        self.assertEqual(len(self.slide.shapes), 0)
+
+    def test_later_picture_covers_text_not_the_reverse(self):
+        warnings = []
+        H.add_textbox(self.slide, 1, 2, 4, .5, "Before", size=18)
+        H.add_picture_fit(self.slide, self.path, .5, 2, 12, 1)
+        H.add_textbox(self.slide, 6, 2, 4, .5, "After", size=18)
+        overlap_and_overflow(self.slide, warnings.append)
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("Before", warnings[0])
+
+    def test_preview_cleanup_only_on_changed_input(self):
+        folder = self.path.parent
+        _prepare_preview(self.path, folder)
+        sheet, page, unrelated = [folder / name for name in ("sheet0.png", "page001.png", "page-notes.png")]
+        for file in (sheet, page, unrelated):
+            file.touch()
+        _prepare_preview(self.path, folder)
+        self.assertTrue(sheet.exists() and page.exists())
+        self.path.write_bytes(b"different")
+        _prepare_preview(self.path, folder)
+        self.assertFalse(sheet.exists() or page.exists())
+        self.assertTrue(unrelated.exists())
+
+    def test_first_content_page_is_checked_and_white_space_is_allowed(self):
+        prs = H.new_presentation()
+        notes = "沿着同一条测线，对照这两个位置的差异。这里仅用于测试版面和读图条件。"
+        slide = H.content_slide(prs, "观测", "重复测线", None, notes, section=1)
+        H.add_picture_fit(slide, self.path, .5, 2, 12, 1)
+        slide = H.content_slide(prs, "观测", "局部位置", None, notes, section=1)
+        H.add_picture_fit(slide, self.path, 4, 2, 4, 2, crop=(.3, 0, .5, 1))
+        out = self.path.with_suffix(".pptx")
+        prs.save(out)
+        result = subprocess.run([sys.executable, str(Path(H.__file__).with_name("audit_deck.py")), str(out)],
+                                text=True, capture_output=True, check=True)
+        self.assertIn("[页1] F17", result.stdout)
+        self.assertNotIn("[页2]", result.stdout)
+
+    def test_projection_risk_uses_visible_box(self):
+        H.add_picture_fit(self.slide, self.path, .5, .01, 12, .5)
+        H.add_picture_fit(self.slide, self.path, .5, 3, 12, 3, crop=(.3, 0, .5, 1))
+        self.assertEqual(thin_panels(self.slide, H.W, H.H), [])
+        full = H.add_picture_fit(self.slide, self.path, .5, 1.8, 12, 1)
+        warnings = thin_panels(self.slide, H.W, H.H)
+        self.assertEqual(len(warnings), 1)
+        self.assertAlmostEqual(warnings[0][1], full[3] / H.H, places=5)
+
+    def test_hierarchy_punctuation_and_citation_audits(self):
+        prs = H.new_presentation()
+        notes = "沿着同一条测线，对照这两个位置的差异。这里仅用于测试视觉层次与引用规范检查。"
+        s1 = H.content_slide(prs, "地震成像", "破裂是否到达海沟轴?", "据 Kodaira 等 (2012) [1] 图2a 第646页", notes, section=1)
+        H.add_picture_fit(s1, self.path, .5, 2.0, 12, 2.2)
+        for idx, label in enumerate(("震前海床平坦特征", "震后局部隆起特征", "高分辨率剖面特征", "海沟轴附近残差特征")):
+            H.add_textbox(s1, 0.5 + idx * 3.0, 1.75, 2.8, 0.45, label, size=22, bold=True)
+        H.add_textbox(s1, 0.5, 6.0, 12.0, 0.5, "正断层附近残差较小，未见大幅错动。", size=24, bold=True, align="c")
+
+        s2 = H.content_slide(prs, "地震成像", "复测显示海沟轴附近存在明显残差", "Kodaira et al. (2012)", notes, section=1)
+        H.add_picture_fit(s2, self.path, .5, 2.0, 12, 2.2)
+        H.add_textbox(s2, 0.5, 4.4, 8.0, 0.45, "首次复测距主震已有11天，部分变形可能来自震后滑移。", size=17, color=H.THEME["muted"])
+        H.ref_slide(prs, ["Kodaira S, No T, Nakamura Y, 2012. Coseismic trench rupture[J]. Nature Geoscience, 5: 646–650."])
+
+        out = self.path.with_suffix(".pptx")
+        prs.save(out)
+        result = subprocess.run([sys.executable, str(Path(H.__file__).with_name("audit_deck.py")), str(out)],
+                                text=True, capture_output=True, check=True)
+        self.assertIn("半角标点", result.stdout)
+        self.assertIn("引用写法", result.stdout)
+        self.assertIn("页脚引用只写", result.stdout)
+        self.assertIn("页底大号粗体句", result.stdout)
+        self.assertIn("粗体文本块过多", result.stdout)
+        self.assertNotIn("[页2] 正文字号偏小", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

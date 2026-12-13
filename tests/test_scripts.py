@@ -1,0 +1,194 @@
+"""Tests for the academic-report scripts: python -m pytest tests"""
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "skills" / "academic-report" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from report_md import number, parse  # noqa: E402
+
+
+def run(script, *args, cwd=None):
+    return subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args)], cwd=cwd,
+                          capture_output=True, text=True)
+
+
+def has_pandoc():
+    if shutil.which("pandoc"):
+        return True
+    try:
+        import pypandoc
+        return bool(pypandoc.get_pandoc_path())
+    except Exception:
+        return False
+
+
+# ---------------------------------------------------------------- report.md
+def test_parse_and_number():
+    md = """# 摘要 {-}
+text
+
+# 绪论
+## 背景
+![a](a.png){#fig:a width=0.5}
+
+Table: t {#tab:t}
+| x | y |
+|---|:---:|
+| 1 | 2 |
+
+$$ a = b $$ {#eq:e}
+
+# 方法
+![b](b.png){#fig:b}
+
+# 代码 {appendix}
+![c](c.png){#fig:c}
+"""
+    blocks = parse(md)
+    labels = number(blocks)
+    assert labels == {"fig:a": "1.1", "tab:t": "1.1", "eq:e": "1.1", "fig:b": "2.1", "fig:c": "A.1"}
+    tab = next(b for k, b in blocks if k == "tab")
+    assert tab["align"] == ["l", "c"] and tab["rows"] == [["1", "2"]]
+    assert number(parse(md), "global")["fig:b"] == "2"
+    assert number(parse(md), "chapter-dash")["fig:b"] == "2-1"
+
+
+def test_comment_block_is_skipped():
+    blocks = parse("<!--\n![x](missing.png)\n-->\n\ntext")
+    assert blocks == [("p", {"text": "text"})]
+
+
+# ---------------------------------------------------------------- build_docx
+@pytest.mark.skipif(not has_pandoc(), reason="pandoc needed for equations")
+def test_build_example(tmp_path):
+    src = ROOT / "examples"
+    shutil.copytree(src / "docx", tmp_path / "docx", ignore=shutil.ignore_patterns("*.docx", "*.pdf", "*_preview"))
+    shutil.copytree(src / "figures", tmp_path / "figures")
+    r = run("build_docx.py", tmp_path / "docx" / "report.toml")
+    assert r.returncode == 0, r.stderr
+    docx = tmp_path / "docx" / "report.docx"
+    xml = zipfile.ZipFile(docx).read("word/document.xml").decode()
+    assert "图3.1" in xml and "表3.1" in xml and "式(2.1)" in xml
+    assert "<m:oMath" in xml                                   # native Word equation
+    assert 'w:fmt="lowerRoman"' in xml and 'w:fmt="decimal"' in xml
+    fonts = zipfile.ZipFile(docx).read("word/fontTable.xml").decode()
+    assert "Courier" not in fonts and "MS Mincho" not in fonts
+    audit = run("audit_report.py", docx)
+    assert audit.returncode == 0, audit.stdout
+
+
+# ---------------------------------------------------------------- audit_report
+def audit(tmp_path, text, name="r.md"):
+    f = tmp_path / name
+    f.write_text(text, encoding="utf-8")
+    r = run("audit_report.py", f)
+    return r.returncode, r.stdout
+
+
+def test_audit_clean_example():
+    r = run("audit_report.py", ROOT / "examples" / "docx" / "report.md")
+    assert r.returncode == 0 and "0 FAIL, 0 WARN" in r.stdout, r.stdout
+
+
+def test_audit_author_year(tmp_path):
+    code, out = audit(tmp_path, """# 引言
+城市热岛已有研究（Oke, 1982; Smith et al., 2020），如@fig:a所示。作者说"这样"。
+
+![图](x.png){#fig:a}
+
+![图](y.png){#fig:b}
+
+# 参考文献 {-}
+Oke T R, 1982. The energetic basis of the urban heat island[J]. QJRMS, 108(455): 1-24.
+
+Lee K, 2019. Unused[J]. Journal, 1: 1-2.
+""")
+    assert code == 1
+    assert "(Smith et al., 2020) has no reference-list entry" in out.replace("citation ", "")
+    assert "reference never cited: Lee 2019" in out
+    assert "figure 1.2 is never mentioned" in out
+    assert "straight quote" in out
+
+
+def test_audit_secondary_citation_counts_source_only(tmp_path):
+    code, out = audit(tmp_path, """# 引言
+该公式见（Yielding et al., 1997，转引自 Pei et al., 2015）。
+
+# 参考文献 {-}
+Pei Y, Paton D A, Knipe R J, et al., 2015. A review of fault sealing behaviour[J]. Journal, 1: 1-2.
+""")
+    assert code == 0, out
+
+
+def test_audit_numeric_order(tmp_path):
+    code, out = audit(tmp_path, """# 引言
+先引[2]，再引[1]。
+
+# 参考文献 {-}
+[1] A. One[J]. J, 2020.
+
+[2] B. Two[J]. J, 2021.
+""")
+    assert code == 1 and "not numbered in order" in out
+
+
+def test_audit_language_warnings(tmp_path):
+    _, out = audit(tmp_path, """# 为什么会这样？
+结果都很好，仅供参考。我们进行分析，长度为5km。值得注意的是，差异显著。
+
+# 参考文献 {-}
+""")
+    for code in ("H1", "口语词", "防御式", "AI 味", "Z3", "S1"):
+        assert code in out, code
+
+
+def test_audit_english(tmp_path):
+    _, out = audit(tmp_path, "# Introduction\nWe delve into this crucial topic. It's novel.\n", "e.md")
+    assert "contraction" in out and "delve" in out
+
+
+# ---------------------------------------------------------------- check_pdf
+def make_pdf(path, pages):
+    """pages: list of lists of ("text", y, x, string) / ("img", y0, y1)."""
+    doc = pymupdf.open()
+    for items in pages:
+        p = doc.new_page(width=595, height=842)
+        p.insert_text((280, 40), "Header", fontsize=9)
+        for it in items:
+            if it[0] == "text":
+                p.insert_text((it[2], it[1]), it[3], fontsize=12)
+            else:
+                pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 40), False)
+                pix.clear_with(200)
+                p.insert_image(pymupdf.Rect(150, it[1], 450, it[2]), pixmap=pix)
+    doc.save(path)
+
+
+def test_check_pdf_flags_float_inside_paragraph_and_lonely_figure(tmp_path):
+    body = [("text", 100 + 20 * k, 72, "This is an ordinary line of body text that keeps going") for k in range(35)]
+    body[-1] = ("text", 780, 72, "and this sentence continues onto the next page without")
+    cont = [("img", 80, 380), ("text", 400, 72, "ending here. A new sentence starts on this page."),
+            ("text", 420, 96, "Indented new paragraph text continues for a while here.")]
+    cont += [("text", 440 + 20 * k, 72, "More ordinary body text fills the remaining page space.") for k in range(17)]
+    lonely = [("img", 80, 700)]
+    end = [("text", 100 + 20 * k, 72, "Closing body text on the final page of this document.") for k in range(35)]
+    pdf = tmp_path / "t.pdf"
+    make_pdf(pdf, [body, cont, lonely, end])
+    r = run("check_pdf.py", pdf)
+    assert r.returncode == 1
+    assert "p  2" in r.stdout and "interrupts a paragraph" in r.stdout
+    assert "alone on a page" in r.stdout
+
+
+def test_example_latex_style_matches_template():
+    a = ROOT / "skills" / "academic-report" / "assets" / "latex" / "zh" / "reportstyle.sty"
+    b = ROOT / "examples" / "latex" / "reportstyle.sty"
+    assert a.read_text(encoding="utf-8") == b.read_text(encoding="utf-8")

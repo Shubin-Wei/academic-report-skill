@@ -7,6 +7,7 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # ---------------------------------------------------------------- 0. Configure & template
 # import ppt_helpers as H
 # H.configure(accent="00552D", accent2="C55A11", pale="EAF3EE", fig_dir="figures", lang="zh")
+# H.configure(header_style="minimal")                      # switch off compact top banner (auto on templates)
 # H.configure(lang="en")                                   # switches to Arial and English labels
 # H.configure(latin="Source Han Sans SC", ea="思源黑体")    # Linux / Source Han Sans
 #

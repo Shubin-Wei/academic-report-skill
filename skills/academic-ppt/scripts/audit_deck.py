@@ -407,6 +407,11 @@ def main():
         box_candidates = []
         small_body_sizes = {}
         header_titles = []
+        # A full-width banner contains navigation, even when its type is larger than the assertion.
+        banner_end = max(((obj.top + obj.height) / EMU_IN for obj in s.shapes
+                          if safe_shape_type(obj) == MSO_SHAPE_TYPE.AUTO_SHAPE
+                          and obj.top == 0 and (obj.width or 0) >= 0.98 * sw_in * EMU_IN
+                          and 0.4 <= (obj.height or 0) / EMU_IN <= 0.8), default=0)
         oob_reported = False
 
         def scan_text_frame(tf, top_in, is_table=False):
@@ -445,7 +450,7 @@ def main():
                     sz = r.font.size.pt if r.font.size else p_sz
                     if not sz:
                         continue
-                    if sz >= 20 and top_in < 1.7:
+                    if sz >= 20 and banner_end <= top_in < 1.7:
                         big_title = True
                         header_titles.append((sz, txt))
 

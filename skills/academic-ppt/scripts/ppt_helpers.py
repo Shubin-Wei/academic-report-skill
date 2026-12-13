@@ -2,8 +2,8 @@
 """ppt_helpers.py — python-pptx building blocks for academic talks (16:9, white background).
 
 Page anatomy (inches, 13.333 x 7.5), assertion-evidence layout, see references/design-and-figures.md:
-  0.22-0.60  kicker: section chip and the part's name (16 pt, accent colour); step bar or logo top right
-  0.72-1.62  headline: the page's assertion, one sentence of at most two lines (28 pt bold)
+  0.00-0.60  banner: section number and name (24 pt white), steps (19 pt) or logo on the right
+  0.70-1.65  headline: one assertion vertically centred in its slot (22–28 pt bold)
   1.75-6.90  evidence: figures (often two or three panels), table, flowchart or formula; text only for what
              the evidence does not show (TOP, BOTTOM)
   7.02       footer: citations "Author (Year)" (12 pt grey) and page number
@@ -47,10 +47,16 @@ THEME = {
     "lang": "zh",          # "en" for English talks: Arial and English labels on the special pages
     "layout": None,        # content slide layout (name or index from inspect_template.py; None: Blank/空白/plainest)
     "blank_layout": None,  # cover/outline/section/question layout (None: Blank/空白/plainest, never content layout)
-    "header_top": 0.22,    # top of the kicker (in); raise to clear a template's top banner (also updates TOP)
+    "header_top": 0.22,    # top of the kicker in minimal mode (in); raise to clear a template's top banner
     "footer_y": 7.02,      # top of the footer (in); lower to clear a template's bottom bar (also updates BOTTOM)
+    "header_style": None,  # None = auto ("banner" on blank decks, "minimal" on templates); or force "banner"/"minimal"
 }
 FONTS = {"zh": {"latin": "Microsoft YaHei", "ea": "微软雅黑"}, "en": {"latin": "Arial", "ea": "Arial"}}
+_STATE = {"auto_header": "banner"}
+
+
+def _header_style():
+    return THEME["header_style"] or _STATE["auto_header"]
 
 LABELS = {
     "zh": {"outline": "汇报提纲", "numerals": "一二三四五六", "end": "敬请批评指正",
@@ -89,6 +95,12 @@ def rgb(hex_color):
     return RGBColor.from_string(hex_color)
 
 
+def _blend(hex1, hex2, t):
+    """Linearly blend two 6-digit hex colours (t=0 -> hex1, t=1 -> hex2)."""
+    c1, c2 = [int(hex1[i:i + 2], 16) for i in (0, 2, 4)], [int(hex2[i:i + 2], 16) for i in (0, 2, 4)]
+    return "".join(f"{round(a + (b - a) * t):02X}" for a, b in zip(c1, c2))
+
+
 # ---------------------------------------------------------------- deck and slides
 _LAYOUT_PROMPT_RE = re.compile(r"(Title in here|Click to add|Lorem ipsum|单击此处添加|单击添加|点击此处添加|点击添加)", re.I)
 
@@ -118,6 +130,7 @@ def new_presentation(template=None, clean_prompts=True):
     dummy prompt text inside non-placeholder layout groups (e.g. '单击添加您的标题') is cleared automatically.
     Run inspect_template.py first to see the template's layouts and where its decorations sit."""
     _SECTION["number"] = None
+    _STATE["auto_header"] = "minimal" if template else "banner"
     prs = Presentation(template) if template else Presentation()
     if template:
         sld_ids = prs.slides._sldIdLst
@@ -200,26 +213,67 @@ def keep_units(text):
     return _UNIT_CJK_RE.sub("\\1", text)
 
 
+_NARROW_CHARS = frozenset(" iltrfjI1.,;:'()[]|/\\!-\u00a0")
+_BROAD_CHARS = frozenset("MWmwABCDEFGHKNOPQRSTUVWXYZ@%×°")
+
+
 def text_width(text, size):
-    """Rough rendered width in inches: CJK and full-width characters one em, others 0.55 em."""
-    wide = len(_WIDE_RE.findall(text))
-    return (wide + 0.55 * (len(text) - wide)) * size / 72
+    """Rough rendered width in inches: CJK/full-width 1.0 em, narrow Latin 0.35 em, broad Latin 0.72 em, else 0.57 em."""
+    em = 0.0
+    for ch in text:
+        if _WIDE_RE.match(ch):
+            em += 1.0
+        elif ch in _NARROW_CHARS:
+            em += 0.35
+        elif ch in _BROAD_CHARS:
+            em += 0.72
+        else:
+            em += 0.57
+    return em * size / 72
 
 
 def split_two_lines(text, size, width):
-    """A headline too long for one line, broken at the punctuation closest to its middle where both halves fit on
-    one line each (else left to wrap by itself)."""
-    width *= 0.95  # the estimate is rough: keep a margin so a borderline line does not wrap by itself
-    if text_width(text, size) <= width:
+    """Break a two-line headline cleanly: prefer punctuation cuts where both halves fit (avoiding tiny stubs),
+    else break at a space near the middle so English headlines never leave a 1-2 word orphan on line 2."""
+    lim = width * 0.96  # slight safety margin so borderline lines do not self-wrap
+    if text_width(text, size) <= lim:
         return [text]
     cuts = [m.end() for m in re.finditer(r"[，,；;：:]\s*|\s—\s", text)]
-    if not cuts:
-        return [text]
-    fits = [c for c in cuts if max(text_width(text[:c], size), text_width(text[c:], size)) <= width]
-    if not fits:  # no break where both halves fit on a line: let the text wrap by itself
-        return [text]
-    k = min(fits, key=lambda c: abs(c - len(text) * 0.58))  # slightly prefer a longer first line over a short stub
-    return [text[:k].rstrip(), text[k:].strip()]
+    fits = [c for c in cuts if max(text_width(text[:c], size), text_width(text[c:], size)) <= lim]
+    def balance(c):
+        left = text_width(text[:c].rstrip(), size)
+        right = text_width(text[c:].lstrip(), size)
+        return abs(left - right)
+    if fits:
+        k = min(fits, key=balance)
+        if balance(k) <= 0.45 * lim:
+            return [text[:k].rstrip(), text[k:].strip()]
+    # Fallback for space-separated (e.g. English) headlines without punctuation: break at a balanced space
+    spaces = [m.start() for m in re.finditer(r" ", text)]
+    sp_fits = [c for c in spaces if max(text_width(text[:c], size), text_width(text[c + 1:], size)) <= lim]
+    # Chinese clauses often have no spaces. Keep the connective at the start of the next line.
+    clauses = [m.start() for m in re.finditer(r"但|而|因此|同时|从而|并且|相比之下", text)]
+    clause_fits = [c for c in clauses if c and max(text_width(text[:c], size),
+                                                  text_width(text[c:], size)) <= lim]
+    if sp_fits or fits or clause_fits:
+        k = min(sp_fits + fits + clause_fits, key=balance)
+        return [text[:k].rstrip(), text[k:].strip()]
+    return [text]
+
+
+def fit_headline(headline, width, size=HEADLINE_PT, min_size=22):
+    """Fit a headline cleanly: if shrinking down to `min_size` lets it sit on one crisp line (avoiding awkward
+    stubs), prefer the single line; otherwise use two balanced lines at min(size, 24) pt so line 2 stays well
+    clear of TOP."""
+    if not isinstance(headline, str):
+        return headline, size
+    headline = keep_units(headline)
+    lim = width * 0.96
+    for s in range(size, min_size - 1, -1):
+        if text_width(headline, s) <= lim:
+            return [headline], s
+    two_sz = min(size, 24)
+    return split_two_lines(headline, two_sz, width), two_sz
 
 
 def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align="l", anchor="t",
@@ -333,8 +387,15 @@ def add_term(slide, x, y, w, head, text, head_w=2.2, h=1.05, size=24, color=None
 
 # ---------------------------------------------------------------- page template
 def _kicker(slide, kicker, section=None):
-    """Section number on a small accent chip, then the part's name: the one fixed mark on every content page."""
-    x, y = 0.50, THEME["header_top"]
+    """Top bar: in 'banner' mode a compact 0.60 in full-width accent band with clear white text (no nested chips);
+    in 'minimal' mode (default for school templates) a small accent chip and coloured text on white."""
+    x = 0.50
+    if _header_style() == "banner":
+        add_box(slide, 0, 0, W, 0.60, THEME["accent"])
+        text = f"{section}. {kicker}" if section else kicker
+        add_textbox(slide, x, 0, 6.0, 0.60, text, size=24, bold=True, color="FFFFFF", anchor="m", spacing=1.0)
+        return
+    y = THEME["header_top"]
     if section:
         chip = add_box(slide, x, y, 0.44, 0.38, THEME["accent"], shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.18)
         shape_text(chip, str(section), 16)
@@ -343,28 +404,62 @@ def _kicker(slide, kicker, section=None):
 
 
 def add_header(slide, kicker, headline=None, logo=None, section=None):
-    """Kicker (section chip and the part's name) above the headline (the page's assertion, a sentence of at most
-    two lines). No rule under the title: white space separates header and evidence."""
-    y0 = THEME["header_top"]
+    """Kicker (compact accent banner or section chip) above the headline (assertion on white, auto-fitted to avoid
+    awkward orphan wraps)."""
+    banner = _header_style() == "banner"
+    y0 = 0.24 if banner else THEME["header_top"]
     _kicker(slide, kicker, section)
     if logo:
         with Image.open(logo) as im:
             ratio = im.size[0] / im.size[1]
-        hh = 0.45
-        slide.shapes.add_picture(logo, I(W - 0.40 - hh * ratio), I(max(0.10, y0 - 0.07)), I(hh * ratio), I(hh))
+        hh = 0.42 if banner else 0.45
+        ly = 0.09 if banner else max(0.10, y0 - 0.07)
+        slide.shapes.add_picture(logo, I(W - 0.40 - hh * ratio), I(ly), I(hh * ratio), I(hh))
     if headline:
-        lines = split_two_lines(headline, HEADLINE_PT, W - 1.0) if isinstance(headline, str) else headline
-        add_textbox(slide, 0.50, y0 + 0.50, W - 1.0, 0.95, lines, size=HEADLINE_PT, bold=True, anchor="t", spacing=1.1)
+        lines, hsz = fit_headline(headline, W - 1.0, HEADLINE_PT)
+        # Centre the text itself, so fitting a long headline never pulls it towards the banner.
+        top = 0.70 if banner else y0 + 0.48
+        sp = 1.08 if isinstance(lines, list) and len(lines) > 1 else 1.0
+        add_textbox(slide, 0.50, top, W - 1.0, 0.95, lines, size=hsz, bold=True, anchor="m", spacing=sp)
 
 
 def add_stepbar(slide, steps, k, x0=7.6):
     """Progress of a method told over several pages, in the kicker line at the top right: steps = short names,
-    k = current (0-based)."""
-    x1, gap, y0 = W - 0.40, 0.05, THEME["header_top"]
+    k = current (0-based). In 'banner' mode: pure text separated by › with a crisp floating underline on the
+    active step (no nested buttons or pills)."""
+    banner = _header_style() == "banner"
+    if banner:
+        sz, sep_w = 19, 0.36
+        max_w = W - 0.50 - 6.50  # leave the full left heading box clear
+        while sz > 13:
+            widths = [text_width(st, sz) + 0.14 for st in steps]
+            if sum(widths) + sep_w * (len(steps) - 1) <= max_w:
+                break
+            sz -= 1
+        else:
+            widths = [text_width(st, sz) + 0.14 for st in steps]
+        dim_col = _blend(THEME["accent"], "FFFFFF", 0.60)
+        sep_col = _blend(THEME["accent"], "FFFFFF", 0.74)
+        x = W - 0.50 - (sum(widths) + sep_w * (len(steps) - 1))
+        for i, name in enumerate(steps):
+            on = i == k
+            w = widths[i]
+            add_textbox(slide, x, 0.05, w, 0.46, name, size=sz, bold=on, color="FFFFFF" if on else dim_col,
+                        align="c", anchor="m", spacing=1.0, wrap=False)
+            if on:
+                add_box(slide, x + 0.06, 0.50, w - 0.12, 0.03, "FFFFFF")
+            x += w
+            if i < len(steps) - 1:
+                add_textbox(slide, x, 0.03, sep_w, 0.46, "›", size=sz + 5, bold=False, color=sep_col,
+                            align="c", anchor="m", spacing=1.0, wrap=False)
+                x += sep_w
+        return
+    x1, gap = W - 0.40, 0.05
+    y0, bh = THEME["header_top"], 0.38
     bw = (x1 - x0 - gap * (len(steps) - 1)) / len(steps)
     for i, name in enumerate(steps):
         on = i == k
-        b = add_box(slide, x0 + i * (bw + gap), y0, bw, 0.38, THEME["accent"] if on else "EEF1EF",
+        b = add_box(slide, x0 + i * (bw + gap), y0, bw, bh, THEME["accent"] if on else "EEF1EF",
                     shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.2)
         shape_text(b, f"{i + 1} {name}", 15, color="FFFFFF" if on else THEME["muted"], bold=on, fit=True)
 
@@ -372,6 +467,8 @@ def add_stepbar(slide, steps, k, x0=7.6):
 def add_footer(slide, cite, number):
     """cite: "Zheng et al. (2022)；王悦等 (2022)" — author and year only."""
     fy = THEME["footer_y"]
+    if _header_style() == "banner":
+        add_box(slide, 0, H - 0.06, W, 0.06, THEME["accent"])
     if cite:
         add_textbox(slide, 0.50, fy, 10.8, 0.32, cite, size=12, color=THEME["muted"], anchor="m", spacing=1.0)
     add_textbox(slide, 11.83, fy, 1.0, 0.32, str(number), size=12, bold=True, color=THEME["accent"], align="r",

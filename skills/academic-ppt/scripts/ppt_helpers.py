@@ -519,17 +519,52 @@ def save(prs, path):
 
 
 # ---------------------------------------------------------------- figures and marks on them
-def add_picture_fit(slide, name, x, y, w, h, ha="c", va="t"):
-    """Picture fitted into the box with its aspect ratio kept; name is a path or a PNG name in THEME["fig_dir"].
-    Returns (x, y, w, h) actually used, for fig_point / add_mark."""
-    path = name if os.path.exists(name) else os.path.join(THEME["fig_dir"], name + ".png")
+def _image_path(name):
+    return os.fspath(name) if os.path.exists(name) else os.path.join(THEME["fig_dir"], os.fspath(name) + ".png")
+
+
+def _region_size(region, iw, ih):
+    left, top, right, bottom = region
+    if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+        raise ValueError("Crop must have 0 <= left < right <= 1 and 0 <= top < bottom <= 1")
+    return (right - left) * iw, (bottom - top) * ih
+
+
+def add_picture_fit(slide, name, x, y, w, h, ha="c", va="t", *, crop=None):
+    """Fit a picture into an inch box. Optional crop=(left, top, right, bottom) in original image fractions.
+    The native PowerPoint crop keeps the source image. Returns the visible (x, y, w, h) for fig_point/add_mark."""
+    path = _image_path(name)
     with Image.open(path) as im:
-        a = im.size[0] / im.size[1]
+        iw, ih = im.size if crop is None else _region_size(crop, *im.size)
+    a = iw / ih
     ww, hh = (w, w / a) if w / a <= h else (h * a, h)
     xx = x + {"l": 0, "c": (w - ww) / 2, "r": w - ww}[ha]
     yy = y + {"t": 0, "m": (h - hh) / 2, "b": h - hh}[va]
-    slide.shapes.add_picture(path, I(xx), I(yy), I(ww), I(hh))
+    pic = slide.shapes.add_picture(path, I(xx), I(yy), I(ww), I(hh))
+    if crop is not None:
+        left, top, right, bottom = crop
+        pic.crop_left, pic.crop_top = left, top
+        pic.crop_right, pic.crop_bottom = 1 - right, 1 - bottom
     return xx, yy, ww, hh
+
+
+def add_detail_pair(slide, name, regions, x, y, w, h, gap=0.35):
+    """Two editable crops of one image, side by side at the same inches per source pixel.
+    Regions use add_picture_fit fractions. Returns two visible boxes. Verify uniform physical scale
+    in the source, keep a locator/legend on the slide, and add labels outside the data."""
+    if len(regions) != 2 or not (w > gap >= 0 and h > 0):
+        raise ValueError("Expected two regions, w > gap >= 0 and h > 0")
+    path = _image_path(name)
+    with Image.open(path) as im:
+        sizes = [_region_size(region, *im.size) for region in regions]
+    scale = min((w - gap) / sum(iw for iw, _ in sizes), h / max(ih for _, ih in sizes))
+    left = x + (w - gap - sum(iw * scale for iw, _ in sizes)) / 2
+    boxes = []
+    for region, (iw, ih) in zip(regions, sizes):
+        width = iw * scale
+        boxes.append(add_picture_fit(slide, path, left, y, width, ih * scale, crop=region))
+        left += width + gap
+    return tuple(boxes)
 
 
 def add_picture_fill(slide, path, x, y, w, h):
@@ -757,8 +792,14 @@ def title_slide(prs, title_lines, presenter, affiliation, date=None, venue=None,
         with Image.open(logo) as im:
             r = im.size[0] / im.size[1]
         s.shapes.add_picture(logo, I(W - 0.4 - 0.6 * r), I(0.2), I(0.6 * r), I(0.6))
-    add_textbox(s, 0.6, 0.9, W - 1.2, 2.6, title_lines, size=44, bold=True, color="FFFFFF", align="c", anchor="m",
-                spacing=1.2)
+    # Keep manual line breaks. Allow a formal long title to fit without a third orphan line.
+    cover_size = 44
+    lines = [title_lines] if isinstance(title_lines, str) else title_lines
+    if lines and all(isinstance(line, str) for line in lines):
+        while cover_size > 36 and any(text_width(keep_units(line), cover_size) > (W - 1.2) * 0.96 for line in lines):
+            cover_size -= 1
+    add_textbox(s, 0.6, 0.9, W - 1.2, 2.6, title_lines, size=cover_size, bold=True, color="FFFFFF", align="c",
+                anchor="m", spacing=1.12)
     add_textbox(s, 0.5, 4.45, W - 1.0, 0.6, presenter, size=26, bold=True, color="3F3F3F", align="c", anchor="m")
     add_textbox(s, 0.5, 5.2, W - 1.0, 0.55, affiliation, size=22, color="3F3F3F", align="c", anchor="m")
     if date:

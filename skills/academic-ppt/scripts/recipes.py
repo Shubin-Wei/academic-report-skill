@@ -19,7 +19,8 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # ---------------------------------------------------------------- 1. Cover, outline & section control
 # H.title_slide(prs, ["主标题"], "汇报人：姓名", "学院 / 单位", date="2026 年 12 月",
 #               venue="会议名", photo="cover.jpg", logo="logo.png", notes="开场讲稿")
-# H.outline_slide(prs, ["研究背景", "数据与方法", "结果", "结论"], notes="提纲讲稿")
+# Optional roadmap, not a list of speaker assignments.
+# H.outline_slide(prs, ["破裂范围", "滑动阻力", "动力学机制", "地质约束"], notes="提纲讲稿")
 # H.set_section(1)                                         # <=15 min talk: kicker chip only, no divider slide
 # H.section_slide(prs, 2, "数据与方法", notes="过渡讲稿")   # >=20 min talk / defence: full-accent divider slide
 # H.question_slide(prs, "核心问题？", kicker="结果", notes="停顿引出关键结果")
@@ -64,7 +65,7 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 #            details=[["1 Hz", "连续记录"], ["剔除异常", "约 6%"], ["25 m 分箱", "指数拟合"], ["交叉验证", "对比模型"]])
 # H.add_picture_fit(s, "fig_trace", 0.6, 3.95, H.W - 1.2, H.BOTTOM - 3.95, ha="c")
 # On follow-up method slides, mark the active step in the top-right kicker line:
-# H.add_stepbar(s, steps, 2)                               # highlights step index 2 (0-based)
+# H.add_stepbar(s, steps, 2)  # optional on multi-step methods only; skip if the header already has a logo
 
 # ---------------------------------------------------------------- 7. Formula (STIX serif) + term blocks + schematic
 # eq = H.render_formula_png(r"$\Delta T(d)=\Delta T_\mathrm{max}\,e^{-d/L}$", "figures/eq01.png", fontsize=40)
@@ -82,6 +83,19 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 #                        highlight_rows=[2], bold_cells=[(2, 1), (2, 2)])
 
 # ---------------------------------------------------------------- 9. Conclusion, references & safe save
-# H.conclusion_slide(prs, ["带数字的结论一", "带数字的结论二"], headline="一句话总括结论", notes="收尾讲稿")
+# H.conclusion_slide(prs, ["主要发现及范围", "仍需验证的问题"], headline="一句话总括结论", notes="收尾讲稿")
 # H.ref_slide(prs, ["作者, 2024. 题名[J]. 期刊, 1(1): 1–10. DOI: ..."])
 # print(H.save(prs, "talk.pptx"))                          # records sha256; writes talk_v2.pptx if hand-edited
+
+# ---------------------------------------------------------------- Paper strips / matched details
+# Read references/paper-figures.md first. Coordinates refer to the full source image, not the PDF page.
+# Use only after checking the source scale, orientation, legend and the selection rationale.
+# s = H.content_slide(prs, "地震成像", "海沟轴附近仍有相邻的正负残差", cite, notes)
+# overview = H.add_picture_fit(s, "residual", 0.5, H.TOP, H.W - 1, 1.65)
+# regions = [(0.20, 0.05, 0.40, 0.47), (0.72, 0.05, 0.92, 0.47)]  # replace with measured fractions
+# for region, colour in zip(regions, [H.THEME["accent"], H.THEME["accent2"]]):
+#     H.add_mark(s, overview, *region, color=colour, width=1.5, halo=0.5)
+# boxes = H.add_detail_pair(s, "residual", regions, 0.5, H.TOP + 2.35, H.W - 1, H.BOTTOM - H.TOP - 2.35)
+# for (left, top, width, height), caption in zip(boxes, ["A　正断层附近", "B　海沟轴附近"]):
+#     H.add_textbox(s, left, top - 0.48, width, 0.42, caption, size=18, bold=True)
+# Add matching A/B labels beside the source boxes in clear space. Keep the scale/legend visible.

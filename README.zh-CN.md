@@ -1,0 +1,128 @@
+# academic-report
+
+[English](README.md) | 简体中文
+
+学术书面报告的 agent 技能：课程报告、文献综述、实验与作业报告、本科与硕士学位论文、期刊投稿稿件，中文或英文。采用开放的 [Agent Skills](https://agentskills.io) 格式，Claude Code、Codex、Antigravity（agy）、Gemini CLI、Cursor、GitHub Copilot、OpenCode 等读取 `SKILL.md` 的 agent 都能用。
+
+![academic-report 生成的示例报告](assets/preview.png)
+
+*同一份示例报告（模拟数据）分别生成的 Word 版（上，`build_docx.py`）和 LaTeX 版（下，`assets/latex/zh`）：封面、带编号公式的方法章、图与图注和三线表的结果章、GB/T 7714 参考文献表。*
+
+它管的是整个写作过程，不只是排版：
+
+- **先问再写**：LaTeX 还是 Word；按哪份学校规范、期刊指南或范例；要不要封面、扉页、声明、中英文摘要、目录、致谢、附录；引用用 GB/T 7714—2015 著者—出版年制还是顺序编码制、GB/T 7714—2025、APA 7 或期刊格式；还有哪些语言要求。答案写成一页“规范摘录”，排版和自检都照它执行。
+- **先定结构再改格式**：大纲从报告要回答的问题写起，章节按问题组织，不按文献、案例或时间罗列；大纲和初稿都先确认结构，再磨格式。
+- **学术语言**：书面语，不绝对化，不防御式写作，测量、推断和模拟分开说；附中英文“AI 味”清单。
+- **出处可查**：借来的每条事实都对应原文摘句；正文引用与文献表一一对应；题录逐条对 Crossref 核实；转引注明。
+- **图要有论证作用**：原理图用文献经典原图 300 dpi 截取并在图题注出处（改动过写“据……修改”），结果图按本领域期刊常见画法自绘；三线表、编号公式；图只放在段落之间。
+- **Word 不用手调格式**：`report.md` + `report.toml` → `.docx`，含封面、罗马与阿拉伯分节页码、“左题目右章名”页眉、Word 原生公式、三线表、交叉引用、目录域，支持学校 `.dotx` 模板，以及期刊稿件模式（双倍行距、连续行号、图题集中在文末）。
+- **LaTeX 模板**：ctexbook + `reportstyle.sty`，常见中文学位论文版式，gbt7714 引用。
+- **自检**：审计语体、引用和图表提及（读 `.md`、`.docx`、`.tex`）；检查渲染后的 PDF（页底空白、单图占页、图插在段落中间、回退字体）并出缩略图。
+
+## 安装
+
+### 用 skills 命令行（推荐）
+
+```bash
+npx skills add Shubin-Wei/academic-report-skill -g     # 用户级，所有项目可用
+npx skills add Shubin-Wei/academic-report-skill        # 只装到当前项目
+```
+
+用 `-a` 指定 agent，如 `-a claude-code -a codex`。更新 `npx skills update`，卸载 `npx skills remove academic-report`。
+
+### 用 agent 自带的安装方式
+
+- **Claude Code**：
+
+  ```
+  /plugin marketplace add Shubin-Wei/academic-report-skill
+  /plugin install academic-report@academic-report
+  ```
+
+- **Codex**：
+
+  ```
+  $skill-installer install https://github.com/Shubin-Wei/academic-report-skill/tree/main/skills/academic-report
+  ```
+
+### 手动
+
+把 `skills/academic-report/` 复制到：
+
+| Agent | 所有项目 | 当前项目 |
+|---|---|---|
+| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
+| Codex | `~/.agents/skills/` | `.agents/skills/` |
+| Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
+| Gemini CLI | `~/.gemini/skills/` | `.agents/skills/` |
+| Cursor | `~/.cursor/skills/` | `.agents/skills/` |
+| GitHub Copilot | `~/.copilot/skills/` | `.agents/skills/` |
+| OpenCode | `~/.config/opencode/skills/` | `.agents/skills/` |
+
+装好后新开一个会话。
+
+### 依赖
+
+```bash
+pip install python-docx pymupdf matplotlib numpy pillow pypandoc_binary   # Python 3.11+
+```
+
+- Word 公式由 pandoc 转换（`pypandoc_binary` 自带 pandoc）。
+- 渲染 `.docx` 需要 LibreOffice；目录通过 LibreOffice 自带的 Python（UNO）刷新。
+- LaTeX 需要 TeX Live 或 TinyTeX（XeLaTeX、ctex、gbt7714、latexmk）。装有宋体、黑体和 Times New Roman 时使用，否则回退到 Fandol 和 TeX Gyre Termes。
+- `verify_refs.py` 需要能访问 Crossref。
+
+## 使用
+
+直接告诉 agent 要做什么：
+
+- “用 Word 写一份关于……的课程报告，这是课程要求和文献”
+- “把这些结果写成学位论文的一章，用 LaTeX”
+- “检查 report.docx 的引用和排版”
+
+也可以点名调用：Claude Code 里 `/academic-report`，Codex 里 `$academic-report`。
+
+脚本可以单独用：
+
+```bash
+S=skills/academic-report/scripts
+python $S/build_docx.py report.toml               # report.md + report.toml → report.docx
+python $S/audit_report.py report.md               # 语体、引用、图表提及（.md、.docx、.tex）
+python $S/check_pdf.py report.docx --sheet        # 经 LibreOffice 渲染，逐页检查，出缩略图
+python $S/check_pdf.py main.pdf --pages 5-8       # LaTeX 输出；第 5–8 页全尺寸图
+python $S/verify_refs.py report.md                # 文献表对 Crossref（.md、.txt、.bib）
+python $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # 300 dpi 截图
+```
+
+## 目录
+
+```
+skills/academic-report/
+  SKILL.md                 流程、确认点、红线
+  agents/openai.yaml       Codex 显示名与默认提示
+  references/              intake（问卷）、structure（结构）、language（语言）、citations（引用）、
+                           figures-tables（图表公式）、word、latex、templates（文档模板与审阅提示词）
+  scripts/                 build_docx.py（+ report_md.py、docx_ooxml.py）、audit_report.py、
+                           check_pdf.py（+ lo_export.py）、verify_refs.py、pdf_tools.py
+  assets/
+    docx/                  report.toml、report.md 起步文件
+    latex/zh/              main.tex、reportstyle.sty、chapters/、refs.bib
+examples/                  同一份报告的 Word 版与 LaTeX 版（模拟数据，文献真实并已核实）
+tests/                     python -m pytest tests
+.claude-plugin/            Claude Code 插件清单
+```
+
+## 致谢
+
+本技能参考了下列开源项目，并结合实际写课程报告、学位论文和期刊稿件的经验改写：
+[WenyuChiou/academic-writing-skills](https://github.com/WenyuChiou/academic-writing-skills)（论点与证据对齐、改动分级），
+[bahayonghang/academic-writing-skills](https://github.com/bahayonghang/academic-writing-skills)（中文学位论文检查），
+[Gostyan/docx-skill-4-cn-paper](https://github.com/Gostyan/docx-skill-4-cn-paper)（中文 Word 排版、无框表格放公式），
+[op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh) 与 [blader/humanizer](https://github.com/blader/humanizer)（AI 写作痕迹），
+[lmcggg/graduate-thesis-polish-and-write-skill](https://github.com/lmcggg/graduate-thesis-polish-and-write-skill)（照范例论文写），
+[dvdsosa/scientific-writing-skills](https://github.com/dvdsosa/scientific-writing-skills)，
+[zepinglee/gbt7714-bibtex-style](https://github.com/zepinglee/gbt7714-bibtex-style)（GB/T 7714 BibTeX 样式，LaTeX 模板使用）。
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。

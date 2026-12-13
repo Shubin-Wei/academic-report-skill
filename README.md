@@ -1,0 +1,135 @@
+# academic-report
+
+English | [简体中文](README.zh-CN.md)
+
+An agent skill for academic written reports: course reports, literature reviews, lab and homework reports, bachelor's and master's theses, and journal manuscripts, in Chinese or English. It follows the open [Agent Skills](https://agentskills.io) format and works with Claude Code, Codex, Antigravity (agy), Gemini CLI, Cursor, GitHub Copilot, OpenCode and other agents that read `SKILL.md`.
+
+![Example report built with academic-report](assets/preview.png)
+
+*The same example report (simulated data) built as Word (top, `build_docx.py`) and LaTeX (bottom, `assets/latex/zh`): cover, methods with a numbered equation, results with figure, note and three-line table, GB/T 7714 reference list.*
+
+It runs the whole process, not only the typesetting:
+
+- **Asks before writing**: LaTeX or Word; the school's writing rules, the journal's guide or a sample report to follow; cover, title page, declarations, abstracts, contents, acknowledgements and appendices; the citation style (GB/T 7714—2015 author–year or numeric, GB/T 7714—2025, APA 7, journal styles) and other language rules. The answers go into a one-page rules sheet that the formatting and the checks follow.
+- **Structure before formatting**: an outline that starts from the questions the report answers; chapters are organised by question, not by paper, case or date; the outline and the first draft are confirmed for structure before any polishing.
+- **Academic language**: formal register, no absolute claims, no defensive hedging, measurements kept apart from inferences and simulations, and a checklist of AI-style writing in Chinese and English.
+- **Sources you can check**: every borrowed fact is traced to a quoted sentence; in-text citations and the reference list match one to one; reference entries are checked against Crossref; secondary citations are marked.
+- **Figures that argue**: classic figures cut from the original papers at 300 dpi with their source in the caption ("modified from …" when changed), own figures drawn the way the field's journals draw them, three-line tables, numbered equations, figures only between paragraphs.
+- **Word without hand formatting**: `report.md` + `report.toml` → `.docx` with cover, Roman and Arabic page numbering, "title | chapter" running headers, native Word equations, three-line tables, cross-references, a table of contents field, school `.dotx` templates, and a journal-manuscript mode (double spacing, line numbers, figure captions at the end).
+- **LaTeX template**: ctexbook + `reportstyle.sty` with the common Chinese thesis layout and gbt7714 citations.
+- **Checks**: an audit of wording, citations and figure/table mentions (reads `.md`, `.docx` and `.tex`), and a page check of the rendered PDF (blank space, a figure alone on a page, a float inside a paragraph, fallback fonts) with contact sheets.
+
+## Install
+
+### With the skills CLI (recommended)
+
+```bash
+npx skills add Shubin-Wei/academic-report-skill -g     # user level, available in every project
+npx skills add Shubin-Wei/academic-report-skill        # current project only
+```
+
+Pick agents with `-a`, for example `-a claude-code -a codex`. Update with `npx skills update`, remove with `npx skills remove academic-report`.
+
+### With the agent's own installer
+
+- **Claude Code**:
+
+  ```
+  /plugin marketplace add Shubin-Wei/academic-report-skill
+  /plugin install academic-report@academic-report
+  ```
+
+- **Codex**:
+
+  ```
+  $skill-installer install https://github.com/Shubin-Wei/academic-report-skill/tree/main/skills/academic-report
+  ```
+
+### By hand
+
+Copy `skills/academic-report/` into:
+
+| Agent | All projects | Current project |
+|---|---|---|
+| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
+| Codex | `~/.agents/skills/` | `.agents/skills/` |
+| Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
+| Gemini CLI | `~/.gemini/skills/` | `.agents/skills/` |
+| Cursor | `~/.cursor/skills/` | `.agents/skills/` |
+| GitHub Copilot | `~/.copilot/skills/` | `.agents/skills/` |
+| OpenCode | `~/.config/opencode/skills/` | `.agents/skills/` |
+
+Start a new session after installing.
+
+### Requirements
+
+```bash
+pip install python-docx pymupdf matplotlib numpy pillow pypandoc_binary   # Python 3.11+
+```
+
+- Word equations are converted by pandoc (`pypandoc_binary` ships it).
+- Rendering `.docx` needs LibreOffice; the table of contents is refreshed through LibreOffice's bundled Python (UNO).
+- LaTeX needs TeX Live or TinyTeX with XeLaTeX, ctex, gbt7714 and latexmk. SimSun/SimHei and Times New Roman are used when installed, otherwise Fandol and TeX Gyre Termes.
+- `verify_refs.py` needs network access to Crossref.
+
+## Use
+
+Tell the agent what you need:
+
+- "Write my course report on … as a Word file, here are the course rules and the papers"
+- "Turn these results into a thesis chapter in LaTeX"
+- "Check the citations and layout of report.docx"
+
+Or call it by name: `/academic-report` in Claude Code, `$academic-report` in Codex. The skill's documents are in Chinese; agents read them fine, and the report follows your language.
+
+The scripts work on their own:
+
+```bash
+S=skills/academic-report/scripts
+python $S/build_docx.py report.toml               # report.md + report.toml → report.docx
+python $S/audit_report.py report.md               # wording, citations, figure/table mentions (.md, .docx, .tex)
+python $S/check_pdf.py report.docx --sheet        # render via LibreOffice, check pages, write contact sheets
+python $S/check_pdf.py main.pdf --pages 5-8       # LaTeX output; full-size PNGs of pages 5–8
+python $S/verify_refs.py report.md                # reference list against Crossref (.md, .txt, .bib)
+python $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # cut a figure at 300 dpi
+```
+
+## Layout
+
+```
+skills/academic-report/
+  SKILL.md                 process, confirmation points, rules
+  agents/openai.yaml       display name and default prompt for Codex
+  references/
+    intake.md              questionnaire, rules sheet, defaults
+    structure.md           structures by genre, introduction, discussion, headings, length
+    language.md            Chinese and English academic register, punctuation, numbers and units, AI-style checklist
+    citations.md           in-text citations, figure sources, reference lists, checking entries
+    figures-tables.md      choosing, cutting and drawing figures; captions, tables, equations, placement
+    word.md                report.md syntax, report.toml fields, school templates
+    latex.md               LaTeX template options, bibliography, floats
+    templates.md           rules sheet, outline, source check, notes, review prompts, hand-in checklist
+  scripts/                 build_docx.py (+ report_md.py, docx_ooxml.py), audit_report.py, check_pdf.py
+                           (+ lo_export.py), verify_refs.py, pdf_tools.py
+  assets/
+    docx/                  starter report.toml and report.md
+    latex/zh/              main.tex, reportstyle.sty, chapters/, refs.bib
+examples/                  one report built both ways (simulated data, real references)
+tests/                     python -m pytest tests
+.claude-plugin/            Claude Code plugin manifest
+```
+
+## Acknowledgements
+
+The skill draws on these open-source projects, adapted from experience with real course reports, theses and manuscripts:
+[WenyuChiou/academic-writing-skills](https://github.com/WenyuChiou/academic-writing-skills) (claim–evidence alignment, change classes),
+[bahayonghang/academic-writing-skills](https://github.com/bahayonghang/academic-writing-skills) (Chinese thesis checks),
+[Gostyan/docx-skill-4-cn-paper](https://github.com/Gostyan/docx-skill-4-cn-paper) (Chinese Word formatting, equations in borderless tables),
+[op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh) and [blader/humanizer](https://github.com/blader/humanizer) (AI-style patterns),
+[lmcggg/graduate-thesis-polish-and-write-skill](https://github.com/lmcggg/graduate-thesis-polish-and-write-skill) (following a sample thesis),
+[dvdsosa/scientific-writing-skills](https://github.com/dvdsosa/scientific-writing-skills),
+[zepinglee/gbt7714-bibtex-style](https://github.com/zepinglee/gbt7714-bibtex-style) (GB/T 7714 BibTeX styles, used by the LaTeX template).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

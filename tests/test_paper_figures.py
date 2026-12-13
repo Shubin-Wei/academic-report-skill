@@ -116,6 +116,41 @@ class FigureTests(unittest.TestCase):
         self.assertIn("粗体文本块过多", result.stdout)
         self.assertNotIn("[页2] 正文字号偏小", result.stdout)
 
+    def test_stepbar_avoids_logo_and_audit_catches_ai_meta_middot_and_gap(self):
+        logo = self.path.with_name("logo.png")
+        Image.new("RGB", (400, 120), "white").save(logo)
+        panel = self.path.with_name("panel.png")
+        Image.new("RGB", (800, 600), "white").save(panel)
+        prs = H.new_presentation()
+        notes = "这里仅用于测试顶栏校徽避让、假人名元标签、中圆点拼接与图文空沟检测。"
+
+        s_logo = H.content_slide(prs, "地震成像", "顶栏同时放校徽与步骤条不重叠", None, notes, logo=str(logo), section=1)
+        H.add_stepbar(s_logo, ["测线位置", "地形差分", "复测剖面", "构造解释"], 1)
+        logo_sh = [sh for sh in s_logo.shapes if sh.shape_type == 13][0]
+        logo_left = logo_sh.left / H.EMU_IN
+        step_rights = [(sh.left + sh.width) / H.EMU_IN for sh in s_logo.shapes
+                       if sh.has_text_frame and sh.top / H.EMU_IN < 0.6 and sh.left / H.EMU_IN > 2.0]
+        self.assertTrue(step_rights)
+        self.assertLessEqual(max(step_rights), logo_left - 0.25)
+
+        H.title_slide(prs, ["测试题目"], "汇报小组：成员A 成员B（第一部分主讲：成员A）",
+                      "地震成像 · 钻孔测温 · 动力学模拟 · 深海钻探", venue="课程 · 期末文献精读与课堂展示", notes=notes)
+        for _ in range(3):
+            sc = H.content_slide(prs, "地震成像 · 破裂是否到达海沟轴", "复测剖面展示海沟轴隆起变形体", None, notes, section=1)
+            H.add_picture_fit(sc, panel, 0.5, 2.0, 7.5, 3.0, ha="l")
+            H.add_textbox(sc, 9.2, 2.0, 3.6, 3.2,
+                          "复测剖面显示沉积楔隆起，注意两期采集系统不同，且复测在震后11天，不排除早期余滑影响。",
+                          size=20)
+        out = self.path.with_suffix(".pptx")
+        prs.save(out)
+        result = subprocess.run([sys.executable, str(Path(H.__file__).with_name("audit_deck.py")), str(out)],
+                                text=True, capture_output=True, check=True)
+        self.assertNotIn("[页1] 文本框重叠", result.stdout)
+        self.assertIn("假人名或内部协作元标签", result.stdout)
+        self.assertIn("中圆点", result.stdout)
+        self.assertIn("静态重复且无右侧步骤递进", result.stdout)
+        self.assertIn("水平空沟过大", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

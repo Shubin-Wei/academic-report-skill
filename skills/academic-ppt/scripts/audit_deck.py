@@ -84,6 +84,10 @@ BUZZ_RE = re.compile(r'(赋能|破局|闭环|抓手|范式革新|深度融合|�
 CITE_RE = re.compile(r"([A-Z][A-Za-z'’\-]+(?:\s+(?:et al\.|and|&)(?:\s+[A-Z][A-Za-z'’\-]+)?)?|[\u4e00-\u9fff]{2,8}?(?:等|和[\u4e00-\u9fff]{2,4})?)"
                      r"\s*\((\d{4}[a-z]?(?:\s*,\s*\d{4}[a-z]?)*)(?:\s*,\s*p\.\s*\d+)?\)")
 RESIDUE_RE = re.compile(r'(示例甲|示例乙|Example et al\.|Shiyi et al\.|题名\[J\]|期刊名|Journal Name|Presenter Name|某某)')
+META_LABEL_RE = re.compile(
+    r'(成员\s*[A-Za-z0-9甲乙丙丁]|[（(]\s*(?:本部分|本节|当前部分|第[一二三四五六七八九十\d]+部分主讲[^)）]*)\s*[)）]'
+    r'|衔接第[一二三四五六七八九十\d]+部分|(?:期末|课程)?文献精读与课堂展示|课堂展示(?:汇报)?)'
+)
 CITE_STYLE_RE = re.compile(r"(et al(?!\.)|et\. al|等人|[A-Z][A-Za-z'’\-]+\s*等(?=\s*[\(（])|[A-Z][a-z]+ et al\.,\s*\d{4})")
 LABEL_SENTENCE_RE = re.compile(r'^\s*[^:：\s]{2,8}[:：]\s*(\S.{14,})$')
 A_NS = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
@@ -263,6 +267,44 @@ def overlap_and_overflow(slide, warn):
                 warn(f'文本框重叠: "{t1}" 与 "{t2}"')
 
 
+def wide_pic_text_gap(slide, sh_in, warn):
+    """F14: detect an accidental wide empty gutter (>1.4 in) between a left picture and right-hand body text,
+    usually caused by hardcoding the text column x instead of using fig[0] + fig[2] + 0.4."""
+    pics, texts, all_boxes = [], [], []
+    for sh in slide.shapes:
+        if sh.width is None or sh.height is None:
+            continue
+        x, y, w, h = [(v or 0) / EMU_IN for v in (sh.left, sh.top, sh.width, sh.height)]
+        if w <= 0.1 or h <= 0.1 or y < 1.5 or y >= sh_in - 0.85:
+            continue
+        st = safe_shape_type(sh)
+        all_boxes.append((x, y, w, h))
+        if st == MSO_SHAPE_TYPE.PICTURE and w >= 2.0 and h >= 1.2:
+            pics.append((x, y, w, h))
+        elif sh.has_text_frame and not getattr(sh, 'has_table', False) and not is_fill_on(sh):
+            t = sh.text_frame.text.strip()
+            if w >= 2.0 and effective_words(t) >= 18:
+                texts.append((x, y, w, h, t[:18]))
+    for tx, ty, tw, th, label in texts:
+        left_pics = [px + pw for px, py, pw, ph in pics
+                     if px + pw < tx and min(py + ph, ty + th) - max(py, ty) >= 0.8]
+        if not left_pics:
+            continue
+        nearest_right = max(left_pics)
+        gap = tx - nearest_right
+        if gap <= 1.4:
+            continue
+        mid_occupied = any(
+            bx + bw > nearest_right + 0.15 and bx < tx - 0.15
+            and min(by + bh, ty + th) - max(by, ty) >= 0.3
+            for bx, by, bw, bh in all_boxes
+            if not (abs(bx - tx) < 0.05 and abs(by - ty) < 0.05)
+        )
+        if not mid_occupied:
+            warn(f'图与右侧文字水平空沟过大({gap:.2f} in, "{label}"): 右栏起点请用 add_picture_fit 返回的 fig[0]+fig[2]+0.4 对齐，或放大左侧图片')
+            return
+
+
 def _box_text_info(sh):
     """(x, y, w, h, largest font size, paragraphs with text, has bullets) of a text box."""
     tf = sh.text_frame
@@ -332,6 +374,8 @@ def main():
     words_warn, words_fail, head_max, head_min = (60, 120, 22, 4) if en else (100, 200, 36, 8)
     unit = '词' if en else '字'
     card_pages = {}
+    middot_total = 0
+    kicker_seq = []
     total_slides = len(prs.slides)
 
     for i, s in enumerate(prs.slides, 1):
@@ -616,6 +660,26 @@ def main():
             elif 15 <= n <= 45:
                 sentences.append(n)
         screen = ' '.join(slide_texts)
+        if not is_reference:
+            middot_total += screen.count('·')
+            for t in slide_texts:
+                if t.count('·') >= 2:
+                    W(f'同一行多次用中圆点"·"拼接("{t[:26]}"): 易显 AI 味，删掉封面冗余副栏或改用提纲页')
+                    break
+        if not (is_cover or is_toc_or_thanks or is_reference or is_backup):
+            left_kicker = ''
+            has_stepbar = False
+            for sh in iter_shapes(s.shapes):
+                if not sh.has_text_frame or not sh.text_frame.text.strip():
+                    continue
+                lx, ly = (sh.left or 0) / EMU_IN, (sh.top or 0) / EMU_IN
+                if ly < 0.90:
+                    stxt = sh.text_frame.text.strip()
+                    if lx < 2.0 and not left_kicker:
+                        left_kicker = stxt
+                    if '›' in stxt or (lx > sw_in * 0.45 and len(stxt) <= 16):
+                        has_stepbar = True
+            kicker_seq.append((i, left_kicker, has_stepbar))
         if EMOJI_RE.search(screen):
             P(f'屏上有 emoji/装饰符号: {"".join(sorted(set(EMOJI_RE.findall(screen))))}')
         if CN_HALF_PUNCT_RE.search(screen):
@@ -650,6 +714,8 @@ def main():
         if SIGNIF_RE.search(screen + notes) and not STATS_RE.search(screen + notes):
             W('用了"显著"但本页没有统计检验(p 值、检验方法); 没做检验就写具体数字')
         overlap_and_overflow(s, W)
+        if not (is_cover or is_toc_or_thanks or is_reference):
+            wide_pic_text_gap(s, sh_in, W)
         if not is_cover and not is_reference:
             small_line_under_big(s, W)
         if not (is_toc_or_thanks or is_reference or is_conclusion or is_backup):
@@ -730,6 +796,24 @@ def main():
     residue = sorted(set(RESIDUE_RE.findall(deck_text)))
     if residue:
         warns.append(f'[全片] 有示例脚本的占位内容: {"、".join(residue)}; 换成真实内容(示例本身可忽略)')
+    meta_labels = sorted(set(META_LABEL_RE.findall(deck_text)))
+    if meta_labels:
+        warns.append(f'[全片] 屏上有假人名或内部协作元标签: {"、".join(meta_labels)}; 换成真实姓名或删掉内部结构提示')
+    if middot_total >= 5:
+        warns.append(f'[全片] 中圆点"·"高频出现({middot_total} 处)，易显 AI 拼接味: 顶栏左侧只留"章号. 章名"，次级进度用右侧步骤条(add_stepbar)递进')
+    k_run, k_val = [], ''
+    for idx, ktxt, has_sb in kicker_seq + [(0, '', True)]:
+        if ktxt and not has_sb and any(sep in ktxt for sep in ('·', '｜', '|', '—')):
+            if ktxt == k_val:
+                k_run.append(idx)
+            else:
+                if len(k_run) >= 3:
+                    warns.append(f'[页{k_run[0]}–{k_run[-1]}] 顶栏"{k_val[:24]}"连续 {len(k_run)} 页静态重复且无右侧步骤递进: 左侧简写为"章号. 章名"，右侧用 add_stepbar 逐页高亮当前小节')
+                k_val, k_run = ktxt, [idx]
+        else:
+            if len(k_run) >= 3:
+                warns.append(f'[页{k_run[0]}–{k_run[-1]}] 顶栏"{k_val[:24]}"连续 {len(k_run)} 页静态重复且无右侧步骤递进: 左侧简写为"章号. 章名"，右侧用 add_stepbar 逐页高亮当前小节')
+            k_val, k_run = '', []
 
     run = []
     for i in range(1, total_slides + 2):

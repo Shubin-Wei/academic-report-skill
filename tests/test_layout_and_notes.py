@@ -27,19 +27,19 @@ class LayoutAndNotesTests(unittest.TestCase):
         Image.new("RGB", (900, 600), "white").save(self.fig)
         self.notes = "沿着这条曲线，对照两个公园在三百米处的差异。这里仅用于测试版式与审计。"
 
-    def test_clean_header_gives_the_evidence_more_room_and_banner_stays_available(self):
+    def test_banner_by_default_and_clean_header_gives_the_evidence_more_room(self):
         prs = H.new_presentation()
-        self.assertEqual((H.TOP, H.BOTTOM), (1.40, 6.9))
+        self.assertEqual((H.TOP, H.BOTTOM), (1.75, 6.9))
         s = H.content_slide(prs, "结果", "公园 B 的降温范围约为 A 的3.5倍", "Example (2026)", self.notes)
+        self.assertTrue(any(sh.top == 0 and sh.width / H.EMU_IN > 13 for sh in s.shapes))
+
+        H.configure(header_style="clean")
+        self.addCleanup(H.configure, header_style=None)
+        self.assertEqual(H.TOP, 1.40)
+        s = H.content_slide(H.new_presentation(), "结果", "公园 B 的降温范围约为 A 的3.5倍", None, self.notes)
         tops = sorted(sh.top / H.EMU_IN for sh in s.shapes)
         self.assertAlmostEqual(tops[0], 0.30, places=2)  # the headline is the first thing on the page
         self.assertFalse([sh for sh in s.shapes if not sh.has_text_frame or not sh.text_frame.text.strip()])
-
-        H.configure(header_style="banner")
-        self.addCleanup(H.configure, header_style=None)
-        self.assertEqual(H.TOP, 1.75)
-        s = H.content_slide(H.new_presentation(), "结果", "同一标题", None, self.notes)
-        self.assertTrue(any(sh.top == 0 and sh.width / H.EMU_IN > 13 for sh in s.shapes))
 
     def test_conclusion_page_puts_the_key_figure_beside_the_points_without_a_bold_closing_line(self):
         prs = H.new_presentation()
@@ -49,7 +49,7 @@ class LayoutAndNotesTests(unittest.TestCase):
         pic = [sh for sh in s.shapes if sh.shape_type == 13][0]
         texts = [sh for sh in s.shapes if sh.has_text_frame and len(sh.text_frame.text) > 8 and sh.top / H.EMU_IN > 1.3]
         self.assertGreaterEqual(pic.left, max(t.left + t.width for t in texts))
-        bold_low = [sh.text_frame.text for sh in s.shapes if sh.has_text_frame and sh.top / H.EMU_IN > 5.6
+        bold_low = [sh.text_frame.text for sh in s.shapes if sh.has_text_frame and 5.6 < sh.top / H.EMU_IN < 6.9
                     and any(r.font.bold for p in sh.text_frame.paragraphs for r in p.runs)]
         self.assertEqual(bold_low, [])
         out = self.dir / "concl.pptx"

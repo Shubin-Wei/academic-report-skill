@@ -117,8 +117,6 @@ class FigureTests(unittest.TestCase):
         self.assertNotIn("[页2] 正文字号偏小", result.stdout)
 
     def test_stepbar_avoids_logo_and_audit_catches_ai_meta_middot_and_gap(self):
-        H.configure(header_style="banner")  # section names and logo/stepbar clashes live on the banner
-        self.addCleanup(H.configure, header_style=None)
         logo = self.path.with_name("logo.png")
         Image.new("RGB", (400, 120), "white").save(logo)
         panel = self.path.with_name("panel.png")
@@ -154,8 +152,6 @@ class FigureTests(unittest.TestCase):
         self.assertIn("水平空沟过大", result.stdout)
 
     def test_keep_units_superscript_and_cover_banner_bullet_deadspace_audits(self):
-        H.configure(header_style="banner")  # section names and logo/stepbar clashes live on the banner
-        self.addCleanup(H.configure, header_style=None)
         self.assertEqual(H.keep_units("调谐阵 7200 in³"), "调谐阵7200\u00a0in³")
         self.assertEqual(H.keep_units("面积 50 km² 区域"), "面积50\u00a0km²区域")
 

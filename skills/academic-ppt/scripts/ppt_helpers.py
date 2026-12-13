@@ -2,13 +2,14 @@
 """ppt_helpers.py — python-pptx building blocks for academic talks (16:9, white background).
 
 Page anatomy (inches, 13.333 x 7.5), assertion-evidence layout, see references/design-and-figures.md.
-Default "clean" header on blank decks (no banner, so the evidence gets the room):
-  0.30-1.25  headline: one assertion, the only large bold text on the page (22–28 pt)
-  1.40-6.90  evidence: figures, table, flowchart or formula; text only for what the evidence does not show
+Default "banner" header on blank decks:
+  0.00-0.60  banner: section number and name (24 pt white), steps (19 pt) or logo on the right
+  0.70-1.65  headline: one assertion vertically centred in its slot (22–28 pt bold)
+  1.75-6.90  evidence: figures, table, flowchart or formula; text only for what the evidence does not show
              (TOP, BOTTOM)
   7.02       footer: citations "Author (Year)" (12 pt grey) and page number
-Optional header_style="banner" (accent band with the section name, TOP 1.75) for long talks and defences;
-"minimal" is chosen automatically on school templates.
+Optional header_style="clean" (no banner, headline at 0.30, TOP 1.40); "minimal" is chosen automatically on
+school templates.
 
 Usage:
     import sys; sys.path.insert(0, "<skill-dir>/scripts")
@@ -33,7 +34,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
 
 W, H = 13.333, 7.5
-TOP, BOTTOM = 1.40, 6.9  # updated by configure() and new_presentation() for the header style
+TOP, BOTTOM = 1.75, 6.9  # updated by configure() and new_presentation() for the header style
 HEADLINE_PT = 28
 EMU_IN = 914400
 
@@ -51,10 +52,10 @@ THEME = {
     "blank_layout": None,  # cover/outline/section/question layout (None: Blank/空白/plainest, never content layout)
     "header_top": 0.22,    # top of the kicker in minimal mode (in); raise to clear a template's top banner
     "footer_y": 7.02,      # top of the footer (in); lower to clear a template's bottom bar (also updates BOTTOM)
-    "header_style": None,  # None = auto ("clean" on blank decks, "minimal" on templates); or "clean"/"banner"/"minimal"
+    "header_style": None,  # None = auto ("banner" on blank decks, "minimal" on templates); or "banner"/"clean"/"minimal"
 }
 FONTS = {"zh": {"latin": "Microsoft YaHei", "ea": "微软雅黑"}, "en": {"latin": "Arial", "ea": "Arial"}}
-_STATE = {"auto_header": "clean"}
+_STATE = {"auto_header": "banner"}
 
 
 def _header_style():
@@ -137,7 +138,7 @@ def new_presentation(template=None, clean_prompts=True):
     dummy prompt text inside non-placeholder layout groups (e.g. '单击添加您的标题') is cleared automatically.
     Run inspect_template.py first to see the template's layouts and where its decorations sit."""
     _SECTION["number"] = None
-    _STATE["auto_header"] = "minimal" if template else "clean"
+    _STATE["auto_header"] = "minimal" if template else "banner"
     _set_bounds()
     prs = Presentation(template) if template else Presentation()
     if template:

@@ -7,8 +7,8 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # ---------------------------------------------------------------- 0. Configure & template
 # import ppt_helpers as H
 # H.configure(accent="00552D", accent2="C55A11", pale="EAF3EE", fig_dir="figures", lang="zh")
-# Default header is "clean": no banner, headline at the top, evidence from H.TOP = 1.40 in.
-# H.configure(header_style="banner")                       # accent band with "1. 章名" (long talks, defences)
+# Default header is "banner": accent band with "1. 章名", evidence from H.TOP = 1.75 in.
+# H.configure(header_style="clean")                        # no banner, headline at the top, evidence from 1.40 in
 # H.configure(lang="en")                                   # switches to Arial and English labels
 # H.configure(latin="Source Han Sans SC", ea="思源黑体")    # Linux / Source Han Sans
 #
@@ -22,10 +22,10 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 #               venue="会议名", photo="cover.jpg", logo="logo.png", notes="开场讲稿")
 # The question the talk answers, on its own page at the end of the background (before methods and results):
 # H.question_slide(prs, "核心科学问题一句话？", notes="引出问题的讲稿")
-# Talks of 20 min or more and defences only: roadmap and divider pages (with header_style="banner"):
+# Talks of 20 min or more and defences only: roadmap and divider pages:
 # H.outline_slide(prs, ["破裂范围", "滑动阻力", "动力学机制", "地质约束"], notes="提纲讲稿")
 # H.section_slide(prs, 2, "数据与方法", notes="过渡讲稿")
-# H.set_section(1)                                         # section number on the banner, without a divider
+# H.set_section(1)                                         # <=15 min talk: section number on the banner, no divider
 
 # ---------------------------------------------------------------- 2. Full-width figure + marks / callout
 # s = H.content_slide(prs, "结果", "一句话论断（不超过两行）", "Author et al. (2024)", notes="讲稿")

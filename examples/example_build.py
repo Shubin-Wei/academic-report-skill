@@ -716,7 +716,8 @@ def main(out_dir, lang, equal_exponents=False):
     prs = H.new_presentation()  # H.new_presentation("school_template.pptx") to build on a template
     H.title_slide(prs, t["title"], t["presenter"], t["affiliation"], date=t["date"], notes=t["title_notes"])
 
-    # 1 background, ending on the question the talk answers. A 15-minute talk needs no outline or divider pages.
+    # 1 background, ending on the question the talk answers. Short talk: no divider pages, the part number shows
+    # on the banner.
     H.set_section(1)
     name = t["parts"][0]
     head, notes, points = t["bg"]
@@ -732,7 +733,7 @@ def main(out_dir, lang, equal_exponents=False):
     head, notes, table, cites = t["gap"]
     s = H.content_slide(prs, name, head, cites, notes)
     H.add_three_line_table(s, table, 0.9, (H.TOP + H.BOTTOM - 2.9) / 2, 11.5, 2.9, col_widths=[4.4, 2.2, 1.9, 3.0])
-    H.question_slide(prs, t["question"][0], notes=t["question"][1])
+    H.question_slide(prs, t["question"][0], kicker=name, notes=t["question"][1])
 
     # 2 data and methods: proposed design, processing, model, illustrative model choice
     H.set_section(2)
@@ -783,7 +784,7 @@ def main(out_dir, lang, equal_exponents=False):
     # Conclusion: the take-home sentence as the headline, the key figure kept on screen during questions
     head, points, notes = t["concl"][reg]
     H.conclusion_slide(prs, [f(p) for p in points], f(head), figure="fig07_reach", cite=t["cite"],
-                       kicker=t["parts"][-1], notes=f(notes))
+                       kicker=f"4. {t['parts'][-1]}", notes=f(notes))
     H.ref_slide(prs, t["refs"])
     print(H.save(prs, os.path.join(out_dir, "talk.pptx")))
 

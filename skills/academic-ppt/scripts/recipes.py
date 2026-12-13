@@ -39,14 +39,19 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # H.add_spotlight(s, fig, 0.0, 0.0, 0.45, 1.0)             # dims everything OUTSIDE (0..0.45)
 # H.add_dim(s, fig, 0.32, 0.38, 0.99, 0.84)                # dims ONLY the specified box (keeps axes & legend crisp)
 
-# ---------------------------------------------------------------- 4. Left figure + right table or metadata
+# ---------------------------------------------------------------- 4. Left figure + right table or clean notes
 # s = H.content_slide(prs, "数据与方法", "观测设计：12个站点、3年连续记录", None, notes="讲稿")
 # fig = H.add_picture_fit(s, "fig_site", 0.5, H.TOP, 7.6, H.BOTTOM - H.TOP, ha="l")
 # rx = fig[0] + fig[2] + 0.40  # ALWAYS derive right column from actual placed image width (height-limited figs shrink!)
 # H.add_three_line_table(s, [["数据", "数量", "时段"], ["站点", "12 个", "2022–2024"]],
 #                        rx, H.TOP + 0.6, H.W - 0.5 - rx, 2.6, col_widths=[2.0, 1.1, 2.0], size=18)
-# Or bullets on the right (ONLY info not shown in the figure; stacked figs use max(f[0]+f[2]) + 0.40):
-# H.add_textbox(s, rx, H.TOP + 0.6, H.W - 0.5 - rx, 3.5, ["样本量 n = 120", "控制变量：海拔、风速"], bullets=True)
+# Or clean bulletless notes vertically centred to the figure (avoid default • dots and bottom dead space):
+# notes_paras = [
+#     [("样本范围　", {"bold": True, "color": H.THEME["accent"]}), ("n = 120，涵盖 3 个夏季", {})],
+#     [("控制变量　", {"bold": True, "color": H.THEME["accent"]}), ("海拔、风速与背景气温", {})],
+# ]
+# H.add_textbox(s, rx, fig[1], H.W - 0.5 - rx, fig[3], notes_paras, size=20, anchor="m", after=14)
+# For two stacked left figures (e.g. before/after), align two separate right textboxes to top fig & bottom fig!
 
 # ---------------------------------------------------------------- 5. Multi-panel figure row (a)(b) + shared line
 # s = H.content_slide(prs, "结果", "两组标度关系对比", "Author (2024)", notes="讲稿")
@@ -65,8 +70,8 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # H.add_flow(s, steps, 0.6, H.TOP + 0.05, H.W - 1.2, box_h=0.75,
 #            details=[["1 Hz", "连续记录"], ["剔除异常", "约 6%"], ["25 m 分箱", "指数拟合"], ["交叉验证", "对比模型"]])
 # H.add_picture_fit(s, "fig_trace", 0.6, 3.95, H.W - 1.2, H.BOTTOM - 3.95, ha="c")
-# On follow-up slides within a section, keep left kicker concise ("1. 地震成像") and show progressive sub-steps
-# on the right (auto-avoids a top-right logo, or pass right_pad=...); never repeat static "章名 · 小标题" on every page:
+# On follow-up slides within a section, keep left kicker concise ("1. 地震成像") and put progressive sub-steps
+# flush-right; keep the logo on the cover only (stepbar and logo are mutually exclusive on content banners):
 # H.add_stepbar(s, steps, 2)
 
 # ---------------------------------------------------------------- 7. Formula (STIX serif) + term blocks + schematic

@@ -197,8 +197,8 @@ def set_run_font(run, size, bold=False, color=None, italic=False):
         el.set("typeface", THEME["ea"])
 
 
-_UNIT_RE = re.compile(r"(\d)[ \u2009](?=(°|[A-Za-zµΩ℃]{1,4}\b))")
-_UNIT_CJK_RE = re.compile(r"(\d\u00a0(?:°C|°|[A-Za-zµΩ℃]{1,4})) (?=[\u4e00-\u9fff])")
+_UNIT_RE = re.compile(r"(\d)[ \u2009](?=(°|[A-Za-zµΩ℃]{1,4}(?:[²³¹⁻⁰-⁹]+|\b)))")
+_UNIT_CJK_RE = re.compile(r"(\d\u00a0(?:°C|°|[A-Za-zµΩ℃]{1,4}[²³¹⁻⁰-⁹]*)) (?=[\u4e00-\u9fff])")
 _PERCENT_RE = re.compile(r"(?<=\d)[ \u2009](?=[%‰])")
 _CJK_DIGIT_RE = re.compile(r"(?<=[\u4e00-\u9fff]) (?=[\d.]+)|(?<=\d) (?=[\u4e00-\u9fff])")
 _WIDE_RE = re.compile(r"[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]")
@@ -279,7 +279,8 @@ def fit_headline(headline, width, size=HEADLINE_PT, min_size=22):
 def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align="l", anchor="t",
                 spacing=1.25, bullets=False, after=0, wrap=True):
     """paras: list of str, or of [(text, {size, bold, color, italic, sub, sup})] for mixed runs in one paragraph.
-    Numbers keep their units on the same line."""
+    Numbers keep their units on the same line (including m²/in³). Prefer clean spacing (bullets=False, after=14)
+    with a short bold accent lead-in over default bullet dots."""
     tb = slide.shapes.add_textbox(I(x), I(y), I(w), I(h))
     tf = tb.text_frame
     tf.word_wrap = wrap
@@ -425,10 +426,10 @@ def add_header(slide, kicker, headline=None, logo=None, section=None):
 
 
 def add_stepbar(slide, steps, k, x0=7.6, right_pad=None):
-    """Progressive sub-steps within the current section, shown on the right of the top banner (or kicker row):
-    steps = short names, k = current (0-based). In 'banner' mode: pure text separated by › with a floating
-    underline on the active step (no nested buttons). Auto-avoids a top-right logo on the slide or layout;
-    pass right_pad (inches from right edge) to reserve custom width."""
+    """Progressive sub-steps within the current section, flush-right on the top banner (or kicker row):
+    steps = short names, k = current (0-based). Top-right logo and stepbar are mutually exclusive: keep the
+    logo on the cover only so content-slide stepbars align cleanly to the right margin. Auto-avoids a locked
+    template logo if present on the layout; pass right_pad to reserve custom width."""
     banner = _header_style() == "banner"
     if banner:
         right_edge = W - (0.50 if right_pad is None else right_pad)

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Academic Report"
+  short_description: "中英文学术书面报告：问清规范、先定结构、按问题组织、引用核实、Word/LaTeX 生成与审计渲染自检"
+  default_prompt: "用 $academic-report 帮我写一份学术报告"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,8 @@
+{
+  "name": "academic-report",
+  "description": "中英文学术书面报告：开工问清规范与交付形式，先定结构再改格式，按问题组织章节，语言与引用规范，Word（python-docx）或 LaTeX（ctex + gbt7714）生成，审计与渲染自检。",
+  "version": "1.0.0",
+  "author": { "name": "Shubin Wei" },
+  "license": "MIT",
+  "keywords": ["academic", "report", "thesis", "docx", "latex", "gbt7714", "citation", "chinese"]
+}

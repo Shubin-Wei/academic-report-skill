@@ -1,0 +1,23 @@
+# 生成：python <skill-dir>/scripts/build_docx.py report.toml
+# 全部字段见 references/word.md §3；没写的字段用默认值（A4、宋体小四 1.5 倍行距、黑体标题、五号图表题）
+lang = "zh"                 # zh | en
+kind = "report"             # report | manuscript
+title = "报告题目"
+title_en = ""
+md = "report.md"
+output = "report.docx"
+# template = "school.dotx"  # 学校的 Word 模板
+
+[page]
+header = "title-chapter"    # none | title | title-chapter
+chapter_new_page = true
+numbering = "chapter"       # chapter（图 1.1）| chapter-dash（图 1-1）| global（图 1）
+
+[citation]
+superscript_numeric = false # 顺序编码制时设为 true
+
+[cover]                     # 不要封面就删掉这一节
+institution = "××大学"
+doc_type = "研究生课程报告"
+fields = [["课程名称", ""], ["学生姓名", ""], ["学号", ""], ["任课教师", ""]]
+date = "2026年12月"

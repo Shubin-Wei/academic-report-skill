@@ -1,0 +1,14 @@
+{
+  "name": "academic-report",
+  "owner": { "name": "Shubin Wei" },
+  "metadata": { "description": "中英文学术书面报告技能", "version": "1.0.0" },
+  "plugins": [
+    {
+      "name": "academic-report",
+      "description": "中英文学术书面报告：开工问清规范与交付形式，先定结构再改格式，按问题组织章节，语言与引用规范，Word 或 LaTeX 生成，审计与渲染自检。",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/academic-report"]
+    }
+  ]
+}

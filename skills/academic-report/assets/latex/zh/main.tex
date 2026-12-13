@@ -1,0 +1,31 @@
+% 中文报告 / 学位论文模板（XeLaTeX）。编译：latexmk -xelatex main.tex（或 xelatex → bibtex → xelatex ×2）
+% 版式在 reportstyle.sty；选项：numeric（顺序编码制）| authoryear（著者-出版年制，默认）、
+%                              nochapterpage（各章不另起一页）、titleheader（页眉只放题目）
+\PassOptionsToPackage{no-math}{fontspec}
+\documentclass[zihao=-4,a4paper,oneside,openany,fontset=none]{ctexbook}
+\usepackage[authoryear]{reportstyle}
+
+\renewcommand\reporttitle{报告题目}
+\renewcommand\reporttitleen{English Title of the Report}
+\renewcommand\institution{××大学}          % 或 \renewcommand\logo{figures/logo.pdf}
+\renewcommand\doctype{研究生课程报告}
+\renewcommand\reportdate{2026 年 12 月}
+\renewcommand\coverfields{%
+  \coverfield{课程名称}{}
+  \coverfield{学生姓名}{}
+  \coverfield{学号}{}
+  \coverfield{任课教师}{}
+}
+
+\begin{document}
+\frontmatter
+\makecover
+\input{chapters/abstract}
+\tableofcontents
+
+\mainmatter
+\input{chapters/ch1_introduction}
+
+\backmatter
+\bibliography{refs}
+\end{document}

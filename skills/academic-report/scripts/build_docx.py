@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+"""build_docx.py: build a Word report from report.md + report.toml.
+
+    python build_docx.py report.toml            # writes the docx named in report.toml
+
+report.md is plain Markdown with a few additions (full syntax in references/word.md):
+
+    # 绪论                         numbered chapter;  "# 摘要 {-}" unnumbered;  "# 目录 {toc}" table of contents
+    ## 研究背景                    section 1.1;  ### 1.1.1
+    ![图名（Smith et al., 2020）](figures/fig01.png){#fig:map width=0.8}
+    Table: 表名 {#tab:par}         followed by a pipe table; ":---:" in the rule row centres a column
+    $$ T = 2\\pi\\sqrt{L/g} $$ {#eq:period}
+    @fig:map  @tab:par  @eq:period  cross-references;  **bold** *italic* ^sup^ ~sub~ $inline$ `code`
+    注：...                         a note paragraph right after a figure or table
+    \\newpage                       page break
+
+Headings named 参考文献 / References switch to the reference-list style. Equations go through
+pandoc (pandoc on PATH, or `pip install pypandoc_binary`) and become native Word equations.
+"""
+import copy
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+from docx import Document
+from docx.enum.section import WD_SECTION
+from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_LINE_SPACING, WD_TAB_ALIGNMENT
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt
+
+from docx_ooxml import border, field, finish, omml, set_fonts
+from report_md import INLINE, REF_HEADINGS, XREF, number, parse
+
+DEFAULTS = {
+    "lang": "zh", "kind": "report", "title": "", "md": "report.md", "output": "report.docx",
+    "page": {"margins_cm": [2.5, 2.5, 3.0, 2.5], "line_spacing": 1.5, "chapter_new_page": True,
+             "header": "title-chapter", "header_text": "", "numbering": "chapter",
+             "chapter_format": "{n}　{title}", "toc_depth": 2},
+    "fonts": {"cjk": "宋体", "cjk_heading": "黑体", "latin": "Times New Roman", "mono": "Consolas",
+              "body": 12, "h1": 16, "h2": 14, "h3": 12, "caption": 10.5, "header": 10.5,
+              "references": 10.5, "cover_title": 22},
+    "citation": {"superscript_numeric": False},
+}
+# journal manuscripts: double spacing, one running figure count, no running header, no page per section
+KIND_DEFAULTS = {"manuscript": {"line_spacing": 2.0, "numbering": "global", "header": "none",
+                                "chapter_new_page": False}}
+# "gap" sits between label and number: none in Chinese, where Word spaces CJK and digits itself
+LABELS = {"zh": {"fig": "图", "tab": "表", "eq": "式", "gap": "", "sep": "　", "toc": "目录"},
+          "en": {"fig": "Fig.", "tab": "Table", "eq": "Eq.", "gap": " ", "sep": ". ", "toc": "Contents"}}
+CJK_PUNCT = re.compile(r"([“”‘’…—·])")
+NUMCITE = re.compile(r"\[\d+(?:[,，\-–]\s?\d+)*\]")
+
+
+def merge(base, over):
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = merge(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+    return out
+
+
+# ---------------------------------------------------------------- the builder
+class Builder:
+    def __init__(self, cfg, root):
+        self.cfg, self.root = cfg, root
+        self.f, self.pg, self.lang = cfg["fonts"], cfg["page"], cfg["lang"]
+        self.L = LABELS[self.lang]
+        tpl = cfg.get("template")
+        self.doc = Document(str(root / tpl)) if tpl else Document()
+        self.math = iter(())
+        self.in_refs = False
+        self.after_float = False
+        s = self.doc.sections[0]
+        if tpl:  # a school template: keep its styles and page setup, drop its sample text
+            body = self.doc.element.body
+            for el in list(body):
+                if el.tag != qn("w:sectPr"):
+                    body.remove(el)
+        else:
+            self.setup_styles()
+            s.page_width, s.page_height = Cm(21.0), Cm(29.7)
+            t, b, l, r = self.pg["margins_cm"]
+            s.top_margin, s.bottom_margin, s.left_margin, s.right_margin = Cm(t), Cm(b), Cm(l), Cm(r)
+            s.header_distance, s.footer_distance = Cm(1.5), Cm(1.5)
+        self.custom_styles()
+        self.text_width = s.page_width - s.left_margin - s.right_margin
+
+    # ---- styles
+    def setup_styles(self):
+        f, st = self.f, self.doc.styles
+        ls = self.pg["line_spacing"]
+        normal = st["Normal"]
+        set_fonts(normal.element, f["latin"], f["cjk"], f["body"], False)
+        pf = normal.paragraph_format
+        if isinstance(ls, str):
+            pf.line_spacing_rule, pf.line_spacing = WD_LINE_SPACING.EXACTLY, Pt(float(ls.rstrip("pt")))
+        else:
+            pf.line_spacing = ls
+        pf.space_before = pf.space_after = Pt(0)
+        pf.first_line_indent = Pt(2 * f["body"]) if self.lang == "zh" else Cm(0.75)
+        pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        pf.widow_control = True
+        for lvl, before, after in ((1, 24, 18), (2, 24, 6), (3, 12, 6)):
+            h = st[f"Heading {lvl}"]
+            set_fonts(h.element, f["latin"], f["cjk_heading"], f[f"h{lvl}"], self.lang == "en")
+            h.font.color.rgb = None
+            h.font.italic = False
+            rpr = h.element.get_or_add_rPr()
+            for tag in ("w:color", "w:i"):
+                for e in rpr.findall(qn(tag)):
+                    rpr.remove(e)
+            hp = h.paragraph_format
+            hp.space_before, hp.space_after, hp.first_line_indent = Pt(before), Pt(after), Pt(0)
+            hp.line_spacing, hp.keep_with_next = 1.0, True
+            hp.alignment = WD_ALIGN_PARAGRAPH.CENTER if lvl == 1 and self.lang == "zh" else WD_ALIGN_PARAGRAPH.LEFT
+        cap = st["Caption"]
+        set_fonts(cap.element, f["latin"], f["cjk"], f["caption"], False)
+        cap.font.color.rgb = None
+        cap.font.italic = False
+        for e in cap.element.get_or_add_rPr().findall(qn("w:color")):
+            e.getparent().remove(e)
+        cp = cap.paragraph_format
+        cp.alignment, cp.first_line_indent, cp.line_spacing = WD_ALIGN_PARAGRAPH.CENTER, Pt(0), 1.15
+        cp.space_before, cp.space_after = Pt(3), Pt(9)
+        for lvl in (1, 2, 3):
+            s = st.add_style(f"toc {lvl}", WD_STYLE_TYPE.PARAGRAPH)
+            s.base_style = normal
+            set_fonts(s.element, f["latin"], f["cjk_heading"] if lvl == 1 else f["cjk"], f["body"])
+            s.paragraph_format.first_line_indent = Pt(0)
+            s.paragraph_format.left_indent = Pt(2 * f["body"] * (lvl - 1))
+        for name in ("Header", "Footer"):
+            set_fonts(st[name].element, f["latin"], f["cjk"], f["header"])
+            ppr = st[name].element.get_or_add_pPr()
+            for tabs in ppr.findall(qn("w:tabs")):
+                ppr.remove(tabs)
+            st[name].paragraph_format.first_line_indent = Pt(0)
+            st[name].paragraph_format.line_spacing = 1.0
+
+    def custom_styles(self):
+        """Styles Word lacks (reference list, notes, code, figure paragraphs, TOC title); a template's own win."""
+        f, st = self.f, self.doc.styles
+        left, centre = WD_ALIGN_PARAGRAPH.LEFT, WD_ALIGN_PARAGRAPH.CENTER
+        r = f["references"]
+        spec = {  # name: (latin, cjk, size, paragraph format)
+            "Reference": (f["latin"], f["cjk"], r, dict(left_indent=Pt(2 * r), first_line_indent=Pt(-2 * r),
+                                                       line_spacing=1.25, alignment=left)),  # left: long DOIs
+            "Note": (f["latin"], f["cjk"], f["caption"], dict(line_spacing=1.15, space_after=Pt(9))),
+            "Code": (f["mono"], f["cjk"], 9, dict(line_spacing=1.0, alignment=left)),
+            "Figure": (f["latin"], f["cjk"], f["body"], dict(alignment=centre, line_spacing=1.0,
+                                                           space_before=Pt(6), keep_with_next=True)),
+            "TOC Title": (f["latin"], f["cjk_heading"], f["h1"], dict(alignment=centre, space_before=Pt(24),
+                                                                     space_after=Pt(18))),
+        }
+        names = {s.name for s in st}
+        for name, (latin, cjk, size, fmt) in spec.items():
+            if name in names:
+                continue
+            s = st.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
+            s.base_style = st["Normal"]
+            set_fonts(s.element, latin, cjk, size)
+            s.paragraph_format.first_line_indent = Pt(0)
+            for k, v in fmt.items():
+                setattr(s.paragraph_format, k, v)
+
+    # ---- inline text
+    def runs(self, par, text, size=None, refs=False):
+        if self.lang == "zh":  # 见 @tab:x 所示 → 见表 3.1 所示: Word spaces CJK and Latin by itself
+            text = re.sub(r"(?<=[\u4e00-\u9fff（，、])\s+(?=@(?:fig|tab|eq):)", "", text)
+            text = re.sub(r"(@(?:fig|tab|eq):[A-Za-z0-9_\-]+)\s+(?=[\u4e00-\u9fff）。，、；])", r"\1", text)
+        text = XREF.sub(self.xref, text)
+        pos = 0
+        for m in INLINE.finditer(text):
+            self.plain(par, text[pos:m.start()], size, refs)
+            bold, ital, sup, sub, code, math = m.groups()
+            if math is not None:
+                par._p.append(copy.deepcopy(next(self.math)))
+            else:
+                r = self.plain(par, bold or ital or sup or sub or code, size, refs)
+                for run in r:
+                    run.bold = bold is not None or None
+                    run.italic = ital is not None or None
+                    run.font.superscript = sup is not None or None
+                    run.font.subscript = sub is not None or None
+                    if code is not None:
+                        set_fonts(run._r, self.f["mono"])
+            pos = m.end()
+        self.plain(par, text[pos:], size, refs)
+
+    def plain(self, par, text, size, refs):
+        out, pieces, pos = [], [], 0
+        sup = self.cfg["citation"]["superscript_numeric"] and not refs and not self.in_refs
+        if sup:
+            for m in NUMCITE.finditer(text):
+                pieces += [(text[pos:m.start()], False), (m[0], True)]
+                pos = m.end()
+        pieces.append((text[pos:], False))
+        for piece, is_sup in pieces:
+            for part in CJK_PUNCT.split(piece) if self.lang == "zh" else [piece]:
+                if not part:
+                    continue
+                r = par.add_run(part)
+                if size:
+                    r.font.size = Pt(size)
+                if is_sup:
+                    r.font.superscript = True
+                if self.lang == "zh" and CJK_PUNCT.fullmatch(part):
+                    set_fonts(r._r, self.f["cjk"], self.f["cjk"])
+                out.append(r)
+        return out
+
+    def xref(self, m):
+        kind, key = m[1], f"{m[1]}:{m[2]}"
+        if key not in self.labels:
+            sys.exit(f"unknown cross-reference @{key}")
+        n = self.labels[key]
+        if kind == "eq":
+            return f"{self.L['eq']}{self.L['gap']}({n})"
+        return f"{self.L[kind]}{self.L['gap']}{n}"
+
+    # ---- sections, headers, page numbers
+    def new_section(self, fmt, start, header, chapter=""):
+        s = self.doc.sections[-1] if self.first_section else self.doc.add_section(WD_SECTION.NEW_PAGE)
+        self.first_section = False
+        pg = s._sectPr.find(qn("w:pgNumType"))
+        if pg is None:
+            pg = OxmlElement("w:pgNumType")
+            s._sectPr.append(pg)
+        pg.attrib.clear()
+        if fmt:
+            pg.set(qn("w:fmt"), fmt)
+        if start:
+            pg.set(qn("w:start"), "1")
+        if self.cfg["kind"] == "manuscript" and self.cfg.get("manuscript", {}).get("line_numbers", True):
+            ln = OxmlElement("w:lnNumType")
+            ln.set(qn("w:countBy"), "1")
+            ln.set(qn("w:restart"), "continuous")
+            s._sectPr.append(ln)
+        for part in (s.header, s.footer):
+            part.is_linked_to_previous = False
+            for p in part.paragraphs[1:]:
+                p._p.getparent().remove(p._p)
+            part.paragraphs[0].clear()
+        if header is None:
+            return
+        title = self.pg["header_text"] or self.cfg["title"]
+        hp = s.header.paragraphs[0]
+        if header == "title-chapter" and chapter:
+            hp.paragraph_format.tab_stops.add_tab_stop(self.text_width, WD_TAB_ALIGNMENT.RIGHT)
+            hp.add_run(f"{title}\t{chapter}")
+        elif header in ("title", "title-chapter"):
+            hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            hp.add_run(title)
+        if header != "none":
+            border(hp._p.get_or_add_pPr(), "w:pBdr", {"bottom": (6, "single")})
+        fp = s.footer.paragraphs[0]
+        fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        field(fp, "PAGE", "1")
+
+    # ---- cover / title page
+    def cover(self):
+        c, f = self.cfg["cover"], self.f
+        d = self.doc
+
+        def line(text, size, cjk, bold=False, before=0, after=0):
+            p = d.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.first_line_indent = Pt(0)
+            p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(before), Pt(after)
+            p.paragraph_format.line_spacing = 1.2
+            r = p.add_run(text)
+            set_fonts(r._r, f["latin"], cjk, size, bold)
+            return p
+        if c.get("logo"):
+            p = d.add_paragraph(style="Figure")
+            p.paragraph_format.space_before = Pt(36)
+            p.add_run().add_picture(str(self.root / c["logo"]), width=Cm(c.get("logo_width_cm", 8)))
+        elif c.get("institution"):
+            line(c["institution"], 26, f["cjk_heading"], before=48)
+        if c.get("doc_type"):
+            line(c["doc_type"], 26, f["cjk_heading"], before=24, after=48)
+        line(self.cfg["title"], f["cover_title"], f["cjk_heading"], before=24)
+        if self.cfg.get("title_en"):
+            line(self.cfg["title_en"], 16, f["cjk"], before=6)
+        fields = c.get("fields", [])
+        if fields:
+            d.add_paragraph().paragraph_format.space_before = Pt(60)
+            t = d.add_table(rows=len(fields), cols=2)
+            t.alignment, t.autofit = WD_TABLE_ALIGNMENT.CENTER, False
+            t.columns[0].width, t.columns[1].width = Cm(2.6), Cm(7.5)  # grid widths: LibreOffice reads these
+            for row, (k, v) in zip(t.rows, fields):
+                row.cells[0].width, row.cells[1].width = Cm(2.6), Cm(7.5)
+                for cell, text, al in ((row.cells[0], k, WD_ALIGN_PARAGRAPH.DISTRIBUTE),
+                                       (row.cells[1], v, WD_ALIGN_PARAGRAPH.CENTER)):
+                    p = cell.paragraphs[0]
+                    p.alignment, p.paragraph_format.first_line_indent = al, Pt(0)
+                    p.paragraph_format.space_before = Pt(6)
+                    set_fonts(p.add_run(text)._r, f["latin"], f["cjk"], 15)
+                border(row.cells[1]._tc.get_or_add_tcPr(), "w:tcBorders", {"bottom": (6, "single")})
+        if c.get("date"):
+            line(c["date"], 15, f["cjk"], before=72)
+
+    def title_page(self):
+        m, f = self.cfg.get("manuscript", {}), self.f
+        p = self.doc.add_paragraph()
+        p.alignment, p.paragraph_format.first_line_indent = WD_ALIGN_PARAGRAPH.CENTER, Pt(0)
+        r = p.add_run(self.cfg["title"])
+        set_fonts(r._r, f["latin"], f["cjk_heading"], f["h1"], True)
+        for text in [m.get("authors", "")] + m.get("affiliations", []) + [m.get("corresponding", "")]:
+            if text:
+                q = self.doc.add_paragraph()
+                q.paragraph_format.first_line_indent = Pt(0)
+                q.alignment = WD_ALIGN_PARAGRAPH.CENTER if text is m.get("authors") else WD_ALIGN_PARAGRAPH.LEFT
+                self.runs(q, text)
+
+    # ---- blocks
+    def heading(self, b):
+        lvl, text, num = b["level"], b["text"], b.get("num")
+        self.in_refs = text.strip().lower() in REF_HEADINGS
+        if "toc" in b["attr"]:
+            self.open_chapter(None, text)
+            self.doc.add_paragraph(text or self.L["toc"], style="TOC Title")
+            toc = self.doc.add_paragraph()
+            toc.paragraph_format.first_line_indent = Pt(0)
+            field(toc, f'TOC \\o "1-{self.pg["toc_depth"]}" \\h \\z \\u',
+                  "右键“更新域”生成目录" if self.lang == "zh" else "Right-click → Update Field")
+            return
+        if lvl == 1:
+            label = text
+            if num is not None:
+                fmt = self.pg["chapter_format"] if isinstance(num, int) else \
+                    ("附录{n}　{title}" if self.lang == "zh" else "Appendix {n}. {title}")
+                label = fmt.format(n=num, title=text)
+            self.open_chapter(num, label)
+            self.doc.add_paragraph(label, style="Heading 1")
+        else:
+            gap = "　" if self.lang == "zh" else ". "
+            self.doc.add_paragraph(f"{num}{gap}{text}" if num else text, style=f"Heading {lvl}")
+
+    def open_chapter(self, num, label):
+        hdr = self.pg["header"]
+        if self.cfg["kind"] == "manuscript":
+            if self.started and self.in_refs:
+                self.page_break()
+            self.started = True
+            return
+        if num is not None or self.main:
+            if not self.main:
+                self.main = True
+                self.new_section("decimal", True, hdr, label)
+            elif self.pg["chapter_new_page"]:
+                self.new_section("decimal", False, hdr, label)
+        elif self.started:
+            self.page_break()
+        self.started = True
+
+    def page_break(self):
+        self.doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+
+    def figure(self, b):
+        cap = f"{self.L['fig']}{self.L['gap']}{b['num']}{self.L['sep']}{b['caption']}"
+        if self.cfg["kind"] == "manuscript" and not self.cfg.get("manuscript", {}).get("embed_figures", False):
+            self.captions.append(cap)
+            return
+        p = self.doc.add_paragraph(style="Figure")
+        w = self.text_width * float(b.get("width", 0.8))
+        p.add_run().add_picture(str(self.root / b["path"]), width=int(w))
+        c = self.doc.add_paragraph(style="Caption")
+        self.runs(c, cap)
+
+    def table(self, b):
+        c = self.doc.add_paragraph(style="Caption")
+        c.paragraph_format.space_before, c.paragraph_format.space_after = Pt(9), Pt(3)
+        c.paragraph_format.keep_with_next = True
+        self.runs(c, f"{self.L['tab']}{self.L['gap']}{b['num']}{self.L['sep']}{b['caption']}")
+        ncol = len(b["head"])
+        t = self.doc.add_table(rows=1 + len(b["rows"]), cols=ncol)
+        t.alignment = WD_TABLE_ALIGNMENT.CENTER
+        ws = [float(x) for x in b["widths"].split(",")] if "widths" in b else [1.0] * ncol
+        ws = [int(self.text_width * w / sum(ws)) for w in ws]
+        t.autofit = False
+        for col, w in zip(t.columns, ws):
+            col.width = w
+        al = {"l": WD_ALIGN_PARAGRAPH.LEFT, "c": WD_ALIGN_PARAGRAPH.CENTER, "r": WD_ALIGN_PARAGRAPH.RIGHT}
+        last = len(t.rows) - 1
+        for i, row in enumerate(t.rows):
+            if i == 0:
+                trpr = row._tr.get_or_add_trPr()
+                trpr.append(OxmlElement("w:tblHeader"))
+            cells = b["head"] if i == 0 else b["rows"][i - 1]
+            for j, cell in enumerate(row.cells):
+                cell.width = ws[j]
+                cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+                p = cell.paragraphs[0]
+                p.paragraph_format.first_line_indent = Pt(0)
+                p.paragraph_format.line_spacing = 1.15
+                p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(2)
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER if i == 0 else al[b["align"][j]]
+                self.runs(p, cells[j] if j < len(cells) else "", size=self.f["caption"])
+                sides = {}
+                if i == 0:
+                    sides = {"top": (12, "single"), "bottom": (6, "single")}
+                if i == last:
+                    sides["bottom"] = (12, "single")
+                if sides:
+                    border(cell._tc.get_or_add_tcPr(), "w:tcBorders", sides)
+        self.spacer(6)
+
+    def spacer(self, pt):
+        p = self.doc.add_paragraph()
+        p.paragraph_format.line_spacing_rule, p.paragraph_format.line_spacing = WD_LINE_SPACING.EXACTLY, Pt(pt)
+
+    def equation(self, b):
+        t = self.doc.add_table(rows=1, cols=3)
+        t.alignment, t.autofit = WD_TABLE_ALIGNMENT.CENTER, False
+        side = Cm(1.6)
+        for col, w in zip(t.columns, (side, self.text_width - 2 * side, side)):
+            col.width = w
+        for cell, w in zip(t.rows[0].cells, (side, self.text_width - 2 * side, side)):
+            cell.width = w
+            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            cell.paragraphs[0].paragraph_format.first_line_indent = Pt(0)
+            cell.paragraphs[0].paragraph_format.line_spacing = 1.0
+        mid = t.rows[0].cells[1].paragraphs[0]
+        mid.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        mid._p.append(copy.deepcopy(next(self.math)))
+        right = t.rows[0].cells[2].paragraphs[0]
+        right.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        right.add_run(f"({b['num']})")
+
+    def code(self, b):
+        for k, line in enumerate(b["text"].split("\n")):
+            p = self.doc.add_paragraph(style="Code")
+            sides = {"left": (4, "single"), "right": (4, "single")}
+            if k == 0:
+                sides["top"] = (4, "single")
+            if k == b["text"].count("\n"):
+                sides["bottom"] = (4, "single")
+            border(p._p.get_or_add_pPr(), "w:pBdr", sides)
+            r = p.add_run(line or " ")
+            set_fonts(r._r, self.f["mono"], self.f["cjk"], 9)
+
+    def paragraph(self, b):
+        text = b["text"]
+        if self.in_refs:
+            self.runs(self.doc.add_paragraph(style="Reference"), text, refs=True)
+        elif self.after_float and re.match(r"^(注|Note)[：:]", text):
+            self.runs(self.doc.add_paragraph(style="Note"), text)
+        else:
+            self.runs(self.doc.add_paragraph(), text)
+
+    def build(self, blocks):
+        self.labels = number(blocks, self.pg["numbering"])
+        exprs = []
+        for k, b in blocks:
+            if k == "eq":
+                exprs.append((b["tex"], True))
+            elif k in ("p", "h"):
+                exprs += [(m[6], False) for m in INLINE.finditer(b["text"]) if m[6] is not None]
+            elif k in ("fig", "tab"):
+                cells = [b["caption"]] + (b["head"] + sum(b["rows"], []) if k == "tab" else [])
+                for c in cells:
+                    exprs += [(m[6], False) for m in INLINE.finditer(c) if m[6] is not None]
+        self.math = iter(omml(exprs))
+        self.first_section, self.main, self.started, self.captions = True, False, False, []
+        kind = self.cfg["kind"]
+        if kind == "manuscript":
+            self.new_section("decimal", True, None)
+            self.title_page()
+            self.page_break()
+        elif "cover" in self.cfg:
+            self.new_section(None, False, None)
+            self.cover()
+            self.new_section("lowerRoman", True, "title" if self.pg["header"] != "none" else "none")
+        else:
+            self.new_section("lowerRoman", True, "title" if self.pg["header"] != "none" else "none")
+        handlers = {"h": self.heading, "fig": self.figure, "tab": self.table, "eq": self.equation,
+                    "code": self.code, "p": self.paragraph,
+                    "break": lambda b: self.page_break()}
+        for k, b in blocks:
+            handlers[k](b)
+            self.after_float = k in ("fig", "tab")
+        if self.captions:
+            self.page_break()
+            self.doc.add_paragraph("Figure captions", style="Heading 1")
+            for cap in self.captions:
+                p = self.doc.add_paragraph()
+                p.paragraph_format.first_line_indent = Pt(0)
+                self.runs(p, cap)
+        return self.doc
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    conf = Path(sys.argv[1]).resolve()
+    user = tomllib.loads(conf.read_text(encoding="utf-8"))
+    base = merge(DEFAULTS, {"page": KIND_DEFAULTS.get(user.get("kind", "report"), {})})
+    if user.get("lang") == "en":
+        base = merge(base, {"page": {"chapter_format": "{n}. {title}"}})
+    cfg = merge(base, user)
+    root = conf.parent
+    blocks = parse((root / cfg["md"]).read_text(encoding="utf-8"))
+    doc = Builder(cfg, root).build(blocks)
+    out = root / cfg["output"]
+    finish(doc, out)
+    print(f"{out}  ({sum(k == 'fig' for k, _ in blocks)} figures, {sum(k == 'tab' for k, _ in blocks)} tables, "
+          f"{sum(k == 'eq' for k, _ in blocks)} equations)")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,96 @@
+# 引用与参考文献（citations）
+
+## 1. 什么要注出处
+
+借来的事实、数字、观点、方法、公式、图、表、照片、原话，都在出现处注明；自己的数据和推导不注。教科书常识不引，具体的推导、参数取值、经验公式要引。只读过二手文献的，注“转引自”，文献表只列读过的那篇。
+
+**只引核实过的文献**：题录以期刊官网、PDF 首页或 Crossref 为准，不凭记忆写；引用具体结论前读过全文（只读过摘要的，只引摘要里的话，并在 `出处核对.md` 注明）。
+
+## 2. 正文引用
+
+先按规范或范例定格式，全篇统一。下面是常用四种。
+
+### GB/T 7714—2015 著者—出版年制（中文报告最常用）
+
+| 情况 | 括号式 | 叙述式 |
+|---|---|---|
+| 1 位著者 | （Oke, 1982）（王悦, 2022） | Oke（1982）指出…… |
+| 多位著者 | （Bowler et al., 2010）（王悦等, 2022） | Bowler 等（2010）/ Bowler et al.（2010） |
+| 多篇 | （Oke, 1982; Bowler et al., 2010）按年份排 | |
+| 同著者同年 | （王悦等, 2022a, 2022b） | |
+| 转引 | （Chang et al., 2007，转引自 Aram et al., 2019） | |
+
+- 标准原文规定多著者只写第一著者加“et al.”或“等”；不少期刊和学校对两位著者写“和/and”（“苏某和蒋某, 2021”）。**照规范或范例，全篇统一**。
+- 西文作者在中文叙述句里写“Bowler 等（2010）”还是“Bowler et al.（2010）”也照范例统一（审计 C2 查混用）。
+- 括号内作者与年份之间用半角逗号加空格，多篇之间用分号；括号本身随正文用全角。
+
+### GB/T 7714—2015 顺序编码制
+- 按正文首次引用的顺序编号 [1]、[2]……；同一文献再次引用用原编号（审计 C1 查顺序）。
+- 上标式“……的结论^[1]^”（多数学位论文规范）或正文式“文献 [1] 指出”；连续编号写 [1-3]，不连续写 [1, 3, 5]。
+
+### APA 7（英文报告、部分社科期刊）
+(Oke, 1982)；(Smith & Lee, 2020)；三位及以上 (Bowler et al., 2010)；叙述式 Smith and Lee (2020)。直接引语加页码 (Smith, 2020, p. 12)。
+
+### 期刊作者—年份式（Elsevier 等）
+(Oke, 1982)；(Lin and Ritzwoller, 2011)；(Bowler et al., 2010)；多篇按年份用分号分隔。以目标期刊的 Guide for Authors 和近期论文为准。
+
+## 3. 图表的出处写法
+
+出处直接跟在图名后，写法与正文括号引用相同；**不另起“资料来源：”一行**（F2），不写“图 1a 截取”“原图据……”。
+
+| 情况 | 中文 | 英文 |
+|---|---|---|
+| 原图截取（只加框、标注） | 图 2.1　研究区位置（Smith et al., 2020） | Fig. 1. Location of the study area (Smith et al., 2020). |
+| 改动原图（重绘、改色、删改、合并） | ……（据 Smith et al., 2020 修改） | … (modified from Smith et al., 2020). |
+| 用文献数据自绘 | ……（数据引自 Smith et al., 2020） | … (data from Smith et al., 2020). |
+| 分图来源不同 | 研究区位置与土地覆盖（(a) 据 Wang et al., 2021 修改；(b) 引自 Li, 2020） | |
+
+表格同理，出处写在表题后或表注里。原图的英文保留时，图题用正文语言。
+
+## 4. 参考文献表
+
+### 通则
+- 正文引用与文献表**一一对应**：引用过的都在表里，表里的都被引用过（审计 C1；LaTeX 由 BibTeX 保证）。
+- 有 DOI 都写上；著者超过 3 位列前 3 位加“等”或“et al.”（GB/T 7714）；APA 7 列到第 20 位。
+- 著者—出版年制：先按文种分集（中文在前，西文在后），中文按著者拼音、西文按字母，同著者按年份排；顺序编码制按编号排。
+- 英文稿件引中文文献：给官方英文题目和刊名，后注 (in Chinese with English abstract) 或 (in Chinese)。
+- 文献类型标识：[J] 期刊、[M] 专著、[D] 学位论文、[C] 会议录、[R] 报告、[S] 标准、[P] 专利、[N] 报纸、[EB/OL] 网页、[DS] 数据集；电子资源加 /OL。gbt7714 包对带 DOI 或 URL 的条目输出 [J/OL]，这是标准对电子资源的规定；范例只写 [J] 时照范例。
+
+### GB/T 7714—2015 著者—出版年制示例
+
+```
+王悦, 李明, 张华, 等, 2022. 城市绿地对夏季地表温度的影响[J]. 地理学报, 77(4): 812-825. DOI: 10.xxxx/xxxx.
+Bowler D E, Buyung-Ali L, Knight T M, et al., 2010. Urban greening to cool towns and cities: A systematic review of the empirical evidence[J]. Landscape and Urban Planning, 97(3): 147-155. DOI: 10.1016/j.landurbplan.2010.05.006.
+Efron B, Tibshirani R J, 1993. An introduction to the bootstrap[M]. Boston, MA: Springer US.
+张三, 2022. 论文题目[D]. 北京: 某某大学.
+Smith J, 2019. Paper title[C]//Proceedings of the conference. City: Publisher: 12-20.
+```
+
+### GB/T 7714—2015 顺序编码制示例
+
+```
+[1] 王悦, 李明, 张华, 等. 城市绿地对夏季地表温度的影响[J]. 地理学报, 2022, 77(4): 812-825.
+[2] Oke T R. The energetic basis of the urban heat island[J]. Quarterly Journal of the Royal Meteorological Society, 1982, 108(455): 1-24.
+```
+
+### APA 7 示例
+
+```
+Bowler, D. E., Buyung-Ali, L., Knight, T. M., & Pullin, A. S. (2010). Urban greening to cool towns and cities: A systematic review of the empirical evidence. Landscape and Urban Planning, 97(3), 147–155. https://doi.org/10.1016/j.landurbplan.2010.05.006
+```
+
+### 期刊作者—年份式示例（Elsevier）
+
+```
+Oke, T.R., 1982. The energetic basis of the urban heat island. Q. J. R. Meteorol. Soc. 108, 1–24. https://doi.org/10.1002/qj.49710845502
+```
+
+### GB/T 7714—2025
+新版标准已发布。学校或期刊明确要求新版时再用：LaTeX 模板加 `gb2025` 选项即按 gbt7714 包的 2025 样式输出；Word 版照规范给的示例手写。与 2015 版的差异以标准原文和规范示例为准，不凭印象改。
+
+## 5. 题录核实流程
+
+1. 文献表写好后运行 `python <skill-dir>/scripts/verify_refs.py report.md`（也读 .txt、.bib），逐条对 Crossref：OK 的直接用；`CHECK` 的按提示核对年份、第一著者、题名；无 DOI 的给出候选 DOI，核对后补上。
+2. Crossref 查不到的（多为中文期刊、学位论文、会议摘要）到期刊官网或知网核对，作者顺序以 PDF 首页为准。
+3. 仍核不上的列进 `说明.md` 请用户确认，不猜。
+4. 正文中每条引用在 `出处核对.md` 有原句和页码（`templates.md` §3）。

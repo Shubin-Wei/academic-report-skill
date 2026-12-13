@@ -93,6 +93,45 @@ class LayoutAndNotesTests(unittest.TestCase):
         self.assertNotIn("参考文献", cues)  # backup pages are not spoken
         self.assertTrue((self.dir / "讲稿.md").exists())
 
+    def test_cue_sheet_skips_banner_escapes_pipes_and_keeps_abbreviations(self):
+        prs = H.new_presentation()
+        H.set_section(2)
+        # Headline shorter than banner kicker ("2. 数据与方法") and containing a pipe character
+        H.content_slide(prs, "数据与方法", "A | B", None,
+                        "Kodaira et al. 2012 show trench rupture in Fig. 3 clearly. Next we check depth.")
+        out = self.dir / "banner_cues.pptx"
+        prs.save(out)
+        run("export_notes.py", out, "--cues")
+        cues = (self.dir / "提示词.md").read_text(encoding="utf-8")
+        self.assertIn(r"| 1 | 0:00 | A \| B | Kodaira et al. 2012 show trench rupture in Fig. 3 clearly. |", cues)
+        self.assertNotIn("2. 数据与方法", cues)
+
+    def test_add_items_kv_low_not_flagged_as_bottom_banner_and_clean_mode_checks_top_1_4(self):
+        prs = H.new_presentation()
+        s = H.content_slide(prs, "方法", "三期观测参数对比", None, self.notes, section=2)
+        H.add_picture_fit(s, self.fig, 0.5, H.TOP, 5.5, 4.5, ha="l")
+        H.add_items(s, 6.4, 4.8, 6.4, 1.8, [
+            ("1999年震前基线", "常规地震反射与测深"),
+            ("2011年10–11月", "海沟轴高分辨率补测"),
+        ], style="kv", size=20, anchor="b")
+        out = self.dir / "kv_low.pptx"
+        prs.save(out)
+        result = run("audit_deck.py", out)
+        self.assertNotIn("页底大号粗体句", result)
+
+        H.configure(header_style="clean")
+        self.addCleanup(H.configure, header_style=None)
+        prs2 = H.new_presentation()
+        s2 = H.content_slide(prs2, "结果", "无顶栏模式下检测一点四英寸起始图文空沟", None, self.notes)
+        H.add_picture_fit(s2, self.fig, 0.5, H.TOP, 4.8, 3.2, ha="l")
+        H.add_textbox(s2, 8.6, H.TOP, 4.2, 3.2,
+                      "这里写一段超过二十个字的右侧说明，用来确认无顶栏模式下一点四英寸起点的宽白沟会被正确检出。",
+                      size=20)
+        out2 = self.dir / "clean_gap.pptx"
+        prs2.save(out2)
+        result2 = run("audit_deck.py", out2)
+        self.assertIn("水平空沟过大", result2)
+
 
 if __name__ == "__main__":
     unittest.main()

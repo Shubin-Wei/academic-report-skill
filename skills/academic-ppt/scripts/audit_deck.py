@@ -20,16 +20,18 @@
   F9  有效字数(中文 >200 FAIL / >100 WARN; 英文 120 / 60 词; 结论页放宽 1.5 倍)
   F10 几何与图像(图片拉伸 FAIL / 画布越界 FAIL / 残留占位符 FAIL / 非 16:9 WARN)
   F11 标题论断: 超过两行, 或只是话题词(WARN)
-  F12 页脚引用不是"作者 (年份)"、屏上写"作者认为/注："(WARN)
+  F12 页脚引用不是"作者 (年份)"、含 [1]/页码/图号、屏上写"作者认为/注："、中文句混用半角 ?/!(WARN)
   F13 AI 味: emoji(FAIL); 渐变、阴影、深色底(WARN); 空话套话(屏上与讲稿, WARN);
       "显著"而无统计检验语境(WARN); "短标签：长短相近的整句"对称排比 >=3 条(WARN);
-      页底 >=20 pt 粗体句(问句、结论页同样检查; WARN)
-  F14 文本框重叠、后置图片遮字风险、按字数估算的文字溢出(WARN)
+      页底宽/居中 >=20 pt 粗体句、主体区过多粗体大字块、中圆点 · 高频拼接、静态重复顶栏、
+      顶栏步骤条与校徽冲突、默认小圆点 "•" 或千篇一律同行加粗短词分点(WARN)
+  F14 文本框重叠、后置图片遮字风险、文字溢出、图文水平空沟(>1.4 in)、右栏下方死白(>=1.8 in)、
+      跨页指向"对应上/下页框"、图下超长注脚(>48字)、底注紧贴页脚、表头单字折行(WARN)
   F15 引用: 页脚和图下小字(<=16 pt)里的"作者 (年份)"与参考文献页一一对应(按作者姓氏和年份匹配);
-      et al/等人 等写法(WARN)
+      et al/等人/外文作者混写"等" 等写法(WARN)
   F16 大字下方的小字说明，区分重复导语与必要读图标记 (WARN)
   F17 细长图投影风险: 主体区内横向较宽但高度不足的图片 (WARN，需人眼复核)
-  F18 示例残留: 复制示例脚本后没换掉的"示例甲""Example et al.""题名[J]""某某"(WARN)
+  F18 示例残留、假人名/内部协作元标签("成员A""（本部分）""衔接第×部分""课堂展示")、封面多日日期区间(WARN)
   F19 非有限数值与未展开占位符: 屏上、表格或备注中的 NaN/±Inf(可用 --allow-nan 豁免)及未展开的 {var} 格式串(FAIL);
       以及当前页所用母版/版式组合对象里残留的"单击添加您的标题"等提示文字(FAIL)
 
@@ -41,7 +43,7 @@ import sys
 from lxml import etree
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
-from pptx.enum.text import MSO_ANCHOR
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 
 EMU_IN = 914400.0
 
@@ -289,7 +291,7 @@ def _est_text_height_in(tf, w_in):
     return need_h / 72.0
 
 
-def wide_pic_text_gap(slide, sh_in, warn):
+def wide_pic_text_gap(slide, sh_in, warn, top_min=1.35):
     """F14: detect (1) an accidental wide horizontal gutter (>1.4 in) between a left picture and right-hand body text,
     and (2) large bottom dead space (>=1.8 in) under a top-aligned right-hand text column beside tall/stacked left figures."""
     pics, texts, all_boxes = [], [], []
@@ -297,7 +299,7 @@ def wide_pic_text_gap(slide, sh_in, warn):
         if sh.width is None or sh.height is None:
             continue
         x, y, w, h = [(v or 0) / EMU_IN for v in (sh.left, sh.top, sh.width, sh.height)]
-        if w <= 0.1 or h <= 0.1 or y < 1.5 or y >= sh_in - 0.85:
+        if w <= 0.1 or h <= 0.1 or y < top_min or y >= sh_in - 0.85:
             continue
         st = safe_shape_type(sh)
         all_boxes.append((x, y, w, h))
@@ -443,6 +445,15 @@ def main():
         page_number = any(sh.has_text_frame and sh.text_frame.text.strip().isdigit()
                           and (sh.top or 0) / EMU_IN >= sh_in - 0.65 for sh in iter_shapes(s.shapes))
         is_cover = i == 1 and not banner_end and not page_number
+        # In header_style="clean" there is no top banner and the headline starts around y = 0.30, evidence at 1.40.
+        is_clean_header = (not banner_end) and any(
+            sh.has_text_frame and sh.text_frame.text.strip()
+            and 0.18 <= (sh.top or 0) / EMU_IN <= 0.50
+            and max([r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs if r.font.size] or [0]) >= 22
+            for sh in iter_shapes(s.shapes)
+        )
+        header_end = 1.35 if is_clean_header else 1.70
+        body_start = 1.35 if is_clean_header else 1.65
         is_toc_or_thanks = (
             len(slide_texts) <= 14
             and any(DIVIDER_KW_RE.match(t.strip()) for t in slide_texts)
@@ -552,7 +563,7 @@ def main():
                     sz = r.font.size.pt if r.font.size else p_sz
                     if not sz:
                         continue
-                    if sz >= 20 and banner_end <= top_in < 1.7:
+                    if sz >= 20 and banner_end <= top_in < header_end:
                         big_title = True
                         header_titles.append((sz, txt))
 
@@ -733,7 +744,7 @@ def main():
                     continue
                 sy = (sh.top or 0) / EMU_IN
                 sh_h = (sh.height or 0) / EMU_IN
-                if sy < 1.65 or sy >= sh_in - 0.65:
+                if sy < body_start or sy >= sh_in - 0.65:
                     continue
                 tf = sh.text_frame
                 t = tf.text.strip()
@@ -800,7 +811,7 @@ def main():
                 if getattr(sh, 'has_table', False):
                     continue
                 top = (sh.top or 0) / EMU_IN
-                if top < 1.65 or top >= sh_in - 0.65:
+                if top < body_start or top >= sh_in - 0.65:
                     continue
                 tf = sh.text_frame
                 t = tf.text.strip()
@@ -818,10 +829,14 @@ def main():
             for sh in iter_shapes(s.shapes):
                 if not sh.has_text_frame or getattr(sh, 'has_table', False) or is_fill_on(sh):
                     continue
+                w_sh = (sh.width or 0) / EMU_IN
                 mid = ((sh.top or 0) + (sh.height or 0) / 2) / EMU_IN
                 t = sh.text_frame.text.strip()
                 if len(t) < 6 or not (sh_in - 1.90 <= mid < sh_in - 0.65):  # "敬请批评指正" counts
                     continue
+                is_centered = any(p.alignment == PP_ALIGN.CENTER for p in sh.text_frame.paragraphs if p.text.strip())
+                if w_sh < sw_in * 0.45 and not is_centered:
+                    continue  # narrow left-aligned kv/stack labels from add_items are not bottom banners
                 bold_sizes = [r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs
                               if r.font.bold and r.font.size and r.text.strip()]
                 if bold_sizes and max(bold_sizes) >= 20:
@@ -835,7 +850,7 @@ def main():
             W('用了"显著"但本页没有统计检验(p 值、检验方法); 没做检验就写具体数字')
         overlap_and_overflow(s, W)
         if not (is_cover or is_toc_or_thanks or is_reference):
-            wide_pic_text_gap(s, sh_in, W)
+            wide_pic_text_gap(s, sh_in, W, top_min=body_start)
         if not is_cover and not is_reference:
             small_line_under_big(s, W)
         if not (is_toc_or_thanks or is_reference or is_conclusion or is_backup):

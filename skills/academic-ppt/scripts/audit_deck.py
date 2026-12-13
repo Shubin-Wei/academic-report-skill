@@ -40,6 +40,7 @@ import sys
 from lxml import etree
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pptx.enum.text import MSO_ANCHOR
 
 EMU_IN = 914400.0
 
@@ -87,6 +88,10 @@ RESIDUE_RE = re.compile(r'(示例甲|示例乙|Example et al\.|Shiyi et al\.|题
 META_LABEL_RE = re.compile(
     r'(成员\s*[A-Za-z0-9甲乙丙丁]|[（(]\s*(?:本部分|本节|当前部分|第[一二三四五六七八九十\d]+部分主讲[^)）]*)\s*[)）]'
     r'|衔接第[一二三四五六七八九十\d]+部分|(?:期末|课程)?文献精读与课堂展示|课堂展示(?:汇报)?)'
+)
+DATE_RANGE_RE = re.compile(
+    r'(\d{1,2}\s*[–—\-~～]\s*\d{1,2}\s*日|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}\s*[–—\-]\s*\d{1,2}\b)',
+    re.I,
 )
 CITE_STYLE_RE = re.compile(r"(et al(?!\.)|et\. al|等人|[A-Z][A-Za-z'’\-]+\s*等(?=\s*[\(（])|[A-Z][a-z]+ et al\.,\s*\d{4})")
 LABEL_SENTENCE_RE = re.compile(r'^\s*[^:：\s]{2,8}[:：]\s*(\S.{14,})$')
@@ -267,9 +272,22 @@ def overlap_and_overflow(slide, warn):
                 warn(f'文本框重叠: "{t1}" 与 "{t2}"')
 
 
+def _est_text_height_in(tf, w_in):
+    avail_w = w_in * 72 - ((tf.margin_left or 0) + (tf.margin_right or 0)) / 12700
+    need_h = 0.0
+    for p in tf.paragraphs:
+        size = next((r.font.size.pt for r in p.runs if r.font.size), None) or (p.font.size.pt if p.font.size else 18)
+        text = ''.join(r.text for r in p.runs)
+        width = _text_width_pt(text, size)
+        lines = 1 if tf.word_wrap is False else max(1, -(-width // max(avail_w, 1)))
+        spacing = p.line_spacing if isinstance(p.line_spacing, float) else 1.15
+        need_h += lines * size * 1.2 * spacing + (p.space_after.pt if p.space_after else 0)
+    return need_h / 72.0
+
+
 def wide_pic_text_gap(slide, sh_in, warn):
-    """F14: detect an accidental wide empty gutter (>1.4 in) between a left picture and right-hand body text,
-    usually caused by hardcoding the text column x instead of using fig[0] + fig[2] + 0.4."""
+    """F14: detect (1) an accidental wide horizontal gutter (>1.4 in) between a left picture and right-hand body text,
+    and (2) large bottom dead space (>=1.8 in) under a top-aligned right-hand text column beside tall/stacked left figures."""
     pics, texts, all_boxes = [], [], []
     for sh in slide.shapes:
         if sh.width is None or sh.height is None:
@@ -284,25 +302,38 @@ def wide_pic_text_gap(slide, sh_in, warn):
         elif sh.has_text_frame and not getattr(sh, 'has_table', False) and not is_fill_on(sh):
             t = sh.text_frame.text.strip()
             if w >= 2.0 and effective_words(t) >= 18:
-                texts.append((x, y, w, h, t[:18]))
-    for tx, ty, tw, th, label in texts:
-        left_pics = [px + pw for px, py, pw, ph in pics
+                texts.append((x, y, w, h, t[:18], sh.text_frame))
+    for tx, ty, tw, th, label, tf in texts:
+        left_pics = [(px, py, pw, ph) for px, py, pw, ph in pics
                      if px + pw < tx and min(py + ph, ty + th) - max(py, ty) >= 0.8]
         if not left_pics:
             continue
-        nearest_right = max(left_pics)
+        nearest_right = max(px + pw for px, _, pw, _ in left_pics)
         gap = tx - nearest_right
-        if gap <= 1.4:
-            continue
-        mid_occupied = any(
-            bx + bw > nearest_right + 0.15 and bx < tx - 0.15
-            and min(by + bh, ty + th) - max(by, ty) >= 0.3
-            for bx, by, bw, bh in all_boxes
-            if not (abs(bx - tx) < 0.05 and abs(by - ty) < 0.05)
-        )
-        if not mid_occupied:
-            warn(f'图与右侧文字水平空沟过大({gap:.2f} in, "{label}"): 右栏起点请用 add_picture_fit 返回的 fig[0]+fig[2]+0.4 对齐，或放大左侧图片')
-            return
+        if gap > 1.4:
+            mid_occupied = any(
+                bx + bw > nearest_right + 0.15 and bx < tx - 0.15
+                and min(by + bh, ty + th) - max(by, ty) >= 0.3
+                for bx, by, bw, bh in all_boxes
+                if not (abs(bx - tx) < 0.05 and abs(by - ty) < 0.05)
+            )
+            if not mid_occupied:
+                warn(f'图与右侧文字水平空沟过大({gap:.2f} in, "{label}"): 右栏起点请用 add_picture_fit 返回的 fig[0]+fig[2]+0.4 对齐，或放大左侧图片')
+                return
+        # Check bottom dead space on top-aligned right text column beside tall/stacked left figures
+        pic_top = min(py for _, py, _, _ in left_pics)
+        pic_bot = max(py + ph for _, py, _, ph in left_pics)
+        if pic_bot - pic_top >= 3.2 and ty <= pic_top + 0.8 and tf.vertical_anchor in (None, MSO_ANCHOR.TOP):
+            est_bot = ty + _est_text_height_in(tf, tw)
+            dead = pic_bot - est_bot
+            below_occupied = any(
+                bx >= tx - 0.3 and by >= est_bot - 0.1 and by < pic_bot + 0.2
+                for bx, by, bw, bh in all_boxes
+                if not (abs(bx - tx) < 0.05 and abs(by - ty) < 0.05)
+            )
+            if dead >= 1.8 and not below_occupied:
+                warn(f'右栏文字下方留白过大(约 {dead:.1f} in, "{label}"): 短要点请垂直居中(anchor="m")，或左侧为上下双图时拆成两段分别与上下图对齐')
+                return
 
 
 def _box_text_info(sh):
@@ -375,6 +406,7 @@ def main():
     unit = '词' if en else '字'
     card_pages = {}
     middot_total = 0
+    bullet_slides = []
     kicker_seq = []
     total_slides = len(prs.slides)
 
@@ -660,6 +692,18 @@ def main():
             elif 15 <= n <= 45:
                 sentences.append(n)
         screen = ' '.join(slide_texts)
+        if is_cover and DATE_RANGE_RE.search(screen):
+            W(f'封面日期是区间("{DATE_RANGE_RE.search(screen).group(0)}"): 单场汇报请写具体单日或年月（如 2026年12月）')
+        if not (is_cover or is_toc_or_thanks or is_reference or is_conclusion):
+            has_bullet_dots = any(
+                sh.has_text_frame and (
+                    any(p._p.find('.//' + A_NS + 'buChar') is not None for p in sh.text_frame.paragraphs)
+                    or sum(1 for p in sh.text_frame.paragraphs if p.text.lstrip().startswith(('• ', '•'))) >= 2
+                )
+                for sh in iter_shapes(s.shapes)
+            )
+            if has_bullet_dots:
+                bullet_slides.append(i)
         if not is_reference:
             middot_total += screen.count('·')
             for t in slide_texts:
@@ -669,6 +713,11 @@ def main():
         if not (is_cover or is_toc_or_thanks or is_reference or is_backup):
             left_kicker = ''
             has_stepbar = False
+            has_top_logo = False
+            for sh in list(iter_shapes(s.shapes)) + list(iter_shapes(s.slide_layout.shapes)):
+                if safe_shape_type(sh) == MSO_SHAPE_TYPE.PICTURE and sh.top is not None and sh.left is not None:
+                    if (sh.top / EMU_IN) < 0.90 and (sh.left / EMU_IN) > sw_in * 0.60:
+                        has_top_logo = True
             for sh in iter_shapes(s.shapes):
                 if not sh.has_text_frame or not sh.text_frame.text.strip():
                     continue
@@ -679,6 +728,8 @@ def main():
                         left_kicker = stxt
                     if '›' in stxt or (lx > sw_in * 0.45 and len(stxt) <= 16):
                         has_stepbar = True
+            if has_stepbar and has_top_logo:
+                W('顶栏同时放了步骤条与右上角校徽，显得拥挤: 建议二选一（校徽只留封面，内容页右侧专留给步骤条贴边对齐）')
             kicker_seq.append((i, left_kicker, has_stepbar))
         if EMOJI_RE.search(screen):
             P(f'屏上有 emoji/装饰符号: {"".join(sorted(set(EMOJI_RE.findall(screen))))}')
@@ -801,6 +852,8 @@ def main():
         warns.append(f'[全片] 屏上有假人名或内部协作元标签: {"、".join(meta_labels)}; 换成真实姓名或删掉内部结构提示')
     if middot_total >= 5:
         warns.append(f'[全片] 中圆点"·"高频出现({middot_total} 处)，易显 AI 拼接味: 顶栏左侧只留"章号. 章名"，次级进度用右侧步骤条(add_stepbar)递进')
+    if len(bullet_slides) >= 2:
+        warns.append(f'[全片] {len(bullet_slides)} 页使用默认小圆点"•"分点(页{",".join(map(str, bullet_slides))}): 建议改用无圆点分条（段间距 + 主色短关键词或编号），更清爽少模板味')
     k_run, k_val = [], ''
     for idx, ktxt, has_sb in kicker_seq + [(0, '', True)]:
         if ktxt and not has_sb and any(sep in ktxt for sep in ('·', '｜', '|', '—')):

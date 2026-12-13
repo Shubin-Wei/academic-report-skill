@@ -151,6 +151,35 @@ class FigureTests(unittest.TestCase):
         self.assertIn("静态重复且无右侧步骤递进", result.stdout)
         self.assertIn("水平空沟过大", result.stdout)
 
+    def test_keep_units_superscript_and_cover_banner_bullet_deadspace_audits(self):
+        self.assertEqual(H.keep_units("调谐阵 7200 in³"), "调谐阵7200\u00a0in³")
+        self.assertEqual(H.keep_units("面积 50 km² 区域"), "面积50\u00a0km²区域")
+
+        logo = self.path.with_name("logo2.png")
+        Image.new("RGB", (400, 120), "white").save(logo)
+        panel = self.path.with_name("panel2.png")
+        Image.new("RGB", (800, 320), "white").save(panel)
+        prs = H.new_presentation()
+        notes = "这里仅用于测试封面日期区间、顶栏校徽步骤条冲突、小圆点列表与右栏下方大空白检测。"
+        H.title_slide(prs, ["测试标题"], "汇报人：张三", "中山大学", date="2026年12月14–29日", notes=notes)
+
+        for idx in range(2):
+            s = H.content_slide(prs, "地震成像", "复测剖面展示海沟轴挤压变形", None, notes, logo=str(logo), section=1)
+            H.add_stepbar(s, ["测线", "差分", "复测"], idx)
+            H.add_picture_fit(s, panel, 0.5, 2.0, 5.2, 2.1, ha="l")
+            H.add_picture_fit(s, panel, 0.5, 4.4, 5.2, 2.1, ha="l")
+            H.add_textbox(s, 6.1, 2.0, 6.5, 4.5,
+                          ["垂向放大2倍，绿线示震前海床", "复测距主震11天，不排除余滑"],
+                          size=20, bullets=True)
+        out = self.path.with_suffix(".pptx")
+        prs.save(out)
+        result = subprocess.run([sys.executable, str(Path(H.__file__).with_name("audit_deck.py")), str(out)],
+                                text=True, capture_output=True, check=True)
+        self.assertIn("封面日期是区间", result.stdout)
+        self.assertIn("顶栏同时放了步骤条与右上角校徽", result.stdout)
+        self.assertIn("默认小圆点", result.stdout)
+        self.assertIn("右栏文字下方留白过大", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

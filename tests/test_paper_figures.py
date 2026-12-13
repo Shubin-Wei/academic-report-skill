@@ -117,6 +117,8 @@ class FigureTests(unittest.TestCase):
         self.assertNotIn("[页2] 正文字号偏小", result.stdout)
 
     def test_stepbar_avoids_logo_and_audit_catches_ai_meta_middot_and_gap(self):
+        H.configure(header_style="banner")  # section names and logo/stepbar clashes live on the banner
+        self.addCleanup(H.configure, header_style=None)
         logo = self.path.with_name("logo.png")
         Image.new("RGB", (400, 120), "white").save(logo)
         panel = self.path.with_name("panel.png")
@@ -152,6 +154,8 @@ class FigureTests(unittest.TestCase):
         self.assertIn("水平空沟过大", result.stdout)
 
     def test_keep_units_superscript_and_cover_banner_bullet_deadspace_audits(self):
+        H.configure(header_style="banner")  # section names and logo/stepbar clashes live on the banner
+        self.addCleanup(H.configure, header_style=None)
         self.assertEqual(H.keep_units("调谐阵 7200 in³"), "调谐阵7200\u00a0in³")
         self.assertEqual(H.keep_units("面积 50 km² 区域"), "面积50\u00a0km²区域")
 
@@ -179,6 +183,45 @@ class FigureTests(unittest.TestCase):
         self.assertIn("顶栏同时放了步骤条与右上角校徽", result.stdout)
         self.assertIn("默认小圆点", result.stdout)
         self.assertIn("右栏文字下方留白过大", result.stdout)
+
+    def test_outline_centered_add_items_and_cross_slide_caption_table_audits(self):
+        prs = H.new_presentation()
+        notes = "这里测试提纲居中、多样化悬挂分点、跨页盲指、超长图注、底注粘脚与表头单字折行检测。"
+        s_out = H.outline_slide(prs, ["背景", "方法", "结果", "结论"], notes=notes)
+        head_tb = [sh for sh in s_out.shapes if sh.has_text_frame and sh.text_frame.text.strip() == "汇报提纲"][0]
+        # Heading box must be centered inside the 4.3 in left accent panel
+        self.assertAlmostEqual((head_tb.left + head_tb.width / 2) / H.EMU_IN, 2.15, places=2)
+        self.assertEqual(head_tb.text_frame.paragraphs[0].alignment, 2)  # PP_ALIGN.CENTER
+
+        # Verify add_items across all 4 core styles
+        for idx, (st, items) in enumerate([
+            ("num", ["第一条要点内容", "第二条要点内容"]),
+            ("dash", ["第一条要点内容", "第二条要点内容"]),
+            ("stack", [("逆冲解释", "白箭头为主断层"), ("时间边界", "不排除余滑")]),
+            ("kv", [("1999年", "震前基线观测"), ("2011年", "震后复测剖面")]),
+        ]):
+            sc = H.content_slide(prs, "方法", f"分点样式验证 {idx + 1}", None, notes, section=1)
+            shapes = H.add_items(sc, 7.0, 2.0, 5.5, 4.0, items, style=st)
+            self.assertGreaterEqual(len(shapes), 4)
+
+        # Trigger cross-slide blind reference, oversized caption, footer crowding, and table header orphan wrap
+        s_bad = H.content_slide(prs, "结果", "高分辨率剖面显示分支逆断层", "Kodaira et al. (2012)", notes, section=1)
+        H.add_textbox(s_bad, 0.5, 5.4, 12.0, 0.7,
+                      "对应上页虚线框（仍左陆右海，垂向2:1）；这里故意写一段超过五十个字的冗长图下灰色说明用来测试图下注脚过长检测是否生效并提醒移进讲稿避免满屏灰字。",
+                      size=16, color=H.THEME["muted"])
+        H.add_textbox(s_bad, 0.5, 6.68, 6.0, 0.32, "底部紧贴页脚的图注文字", size=16, color=H.THEME["muted"])
+        H.add_three_line_table(s_bad, [["时期", "CMP间距"], ["1999年", "12.5 m"]],
+                               0.5, 2.0, 4.0, 1.5, col_widths=[2.95, 1.05], size=18)
+        H.ref_slide(prs, ["Kodaira S, No T, Nakamura Y, 2012. Coseismic trench rupture[J]. Nature Geoscience, 5: 646–650."])
+
+        out = self.path.with_suffix(".pptx")
+        prs.save(out)
+        result = subprocess.run([sys.executable, str(Path(H.__file__).with_name("audit_deck.py")), str(out)],
+                                text=True, capture_output=True, check=True)
+        self.assertIn("跨页指向", result.stdout)
+        self.assertIn("图下注脚过长", result.stdout)
+        self.assertIn("过于贴近页脚", result.stdout)
+        self.assertIn("表头(\"CMP间距\")可能单字折行", result.stdout)
 
 
 if __name__ == "__main__":

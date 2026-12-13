@@ -22,7 +22,8 @@
   F11 标题论断: 超过两行, 或只是话题词(WARN)
   F12 页脚引用不是"作者 (年份)"、屏上写"作者认为/注："(WARN)
   F13 AI 味: emoji(FAIL); 渐变、阴影、深色底(WARN); 空话套话(屏上与讲稿, WARN);
-      "显著"而无统计检验语境(WARN); "短标签：长短相近的整句"对称排比 >=3 条(WARN)
+      "显著"而无统计检验语境(WARN); "短标签：长短相近的整句"对称排比 >=3 条(WARN);
+      页底 >=20 pt 粗体句(问句、结论页同样检查; WARN)
   F14 文本框重叠、后置图片遮字风险、按字数估算的文字溢出(WARN)
   F15 引用: 页脚和图下小字(<=16 pt)里的"作者 (年份)"与参考文献页一一对应(按作者姓氏和年份匹配);
       et al/等人 等写法(WARN)
@@ -92,6 +93,9 @@ META_LABEL_RE = re.compile(
 DATE_RANGE_RE = re.compile(
     r'(\d{1,2}\s*[–—\-~～]\s*\d{1,2}\s*日|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}\s*[–—\-]\s*\d{1,2}\b)',
     re.I,
+)
+CROSS_SLIDE_REF_RE = re.compile(
+    r'(对应[上下]页|见[上下]页|[上下]页.{0,6}(?:虚线框|红框|绿框|橙框|方框|位置)|示[上下]页.{0,6}(?:位置|对比))'
 )
 CITE_STYLE_RE = re.compile(r"(et al(?!\.)|et\. al|等人|[A-Z][A-Za-z'’\-]+\s*等(?=\s*[\(（])|[A-Z][a-z]+ et al\.,\s*\d{4})")
 LABEL_SENTENCE_RE = re.compile(r'^\s*[^:：\s]{2,8}[:：]\s*(\S.{14,})$')
@@ -407,8 +411,16 @@ def main():
     card_pages = {}
     middot_total = 0
     bullet_slides = []
+    inline_bold_slides = []
     kicker_seq = []
     total_slides = len(prs.slides)
+    last_talk_slide = 0  # with a numbered list it is the conclusion page, whatever its headline says
+    for i, s in enumerate(prs.slides, 1):
+        notes = s.notes_slide.notes_text_frame.text if s.has_notes_slide else ''
+        texts = [sh.text_frame.text.strip() for sh in iter_shapes(s.shapes) if sh.has_text_frame]
+        if s._element.get('show') != '0' and not BACKUP_NOTES_RE.match(notes) \
+                and not any(t.startswith(('参考文献', 'References')) for t in texts):
+            last_talk_slide = i
 
     for i, s in enumerate(prs.slides, 1):
         P = lambda msg: fails.append(f'[页{i}] {msg}')
@@ -427,8 +439,10 @@ def main():
                           if safe_shape_type(obj) == MSO_SHAPE_TYPE.AUTO_SHAPE
                           and obj.top == 0 and (obj.width or 0) >= 0.98 * sw_in * EMU_IN
                           and 0.4 <= (obj.height or 0) / EMU_IN <= 0.8), default=0)
-        # Excerpts can begin on a numbered content slide.
-        is_cover = i == 1 and not banner_end
+        # Excerpts can begin on a numbered content slide: a banner or a page number in the footer marks one.
+        page_number = any(sh.has_text_frame and sh.text_frame.text.strip().isdigit()
+                          and (sh.top or 0) / EMU_IN >= sh_in - 0.65 for sh in iter_shapes(s.shapes))
+        is_cover = i == 1 and not banner_end and not page_number
         is_toc_or_thanks = (
             len(slide_texts) <= 14
             and any(DIVIDER_KW_RE.match(t.strip()) for t in slide_texts)
@@ -457,10 +471,12 @@ def main():
                     W(f'引用写法: 外文作者用 "et al."(不写"等/等人")、中文用"等"、格式"作者 (年份)": "{t[:30]}"')
         head_texts = [sh.text_frame.text.strip() for sh in iter_shapes(s.shapes)
                       if sh.has_text_frame and (sh.top or 0) / EMU_IN < 1.7]
+        numbered = sum(1 for sh in iter_shapes(s.shapes) if sh.has_text_frame
+                       and re.fullmatch(r'[1-9]', sh.text_frame.text.strip()) and (sh.top or 0) / EMU_IN >= 1.3)
         is_conclusion = any(
             re.sub(r'^\d+[.、\s]+', '', t) in ('结论', '主要结论', '总结', '结论与展望', 'Conclusions', 'Conclusion', 'Summary')
             for t in head_texts
-        )
+        ) or (i == last_talk_slide and numbered >= 2)
 
         # --- notes ---
         notes = ''
@@ -602,10 +618,21 @@ def main():
 
             if sh.has_table:
                 tables += 1
-                for row in sh.table.rows:
-                    for cell in row.cells:
+                tbl = sh.table
+                for ri, row in enumerate(tbl.rows):
+                    for ci, cell in enumerate(row.cells):
                         if cell.text_frame:
                             scan_text_frame(cell.text_frame, top_in, is_table=True)
+                            if ri == 0 and ci < len(tbl.columns):
+                                ht = cell.text_frame.text.strip()
+                                if ht and '\n' not in ht and CJK_RE.search(ht):
+                                    hsz = max([r.font.size.pt for p in cell.text_frame.paragraphs
+                                               for r in p.runs if r.font.size] or [18])
+                                    pad_pt = ((cell.margin_left or 0) + (cell.margin_right or 0)) / 12700 or 14.0
+                                    col_pt = (tbl.columns[ci].width or 0) / EMU_IN * 72 - pad_pt
+                                    tw = _text_width_pt(ht, hsz) * 1.04
+                                    if col_pt > 0 and 0 < tw - col_pt <= 1.35 * hsz:
+                                        W(f'表头("{ht}")可能单字折行: 调宽列宽或精简表头用词')
 
             if sh.has_text_frame:
                 scan_text_frame(sh.text_frame, top_in, is_table=False)
@@ -694,6 +721,36 @@ def main():
         screen = ' '.join(slide_texts)
         if is_cover and DATE_RANGE_RE.search(screen):
             W(f'封面日期是区间("{DATE_RANGE_RE.search(screen).group(0)}"): 单场汇报请写具体单日或年月（如 2026年12月）')
+        if not (is_cover or is_toc_or_thanks or is_reference):
+            if CROSS_SLIDE_REF_RE.search(screen):
+                W(f'跨页指向("{CROSS_SLIDE_REF_RE.search(screen).group(0)}")需要听众记忆前/后页: 请在放大页角落同页配标框缩略母图')
+            footer_tops = [(sh.top or 0) / EMU_IN for sh in iter_shapes(s.shapes)
+                           if sh.has_text_frame and sh.text_frame.text.strip() and (sh.top or 0) / EMU_IN >= sh_in - 0.65]
+            footer_top = min(footer_tops) if footer_tops else None
+            inline_lead_cnt = 0
+            for sh in iter_shapes(s.shapes):
+                if not sh.has_text_frame or not sh.text_frame.text.strip() or getattr(sh, 'has_table', False):
+                    continue
+                sy = (sh.top or 0) / EMU_IN
+                sh_h = (sh.height or 0) / EMU_IN
+                if sy < 1.65 or sy >= sh_in - 0.65:
+                    continue
+                tf = sh.text_frame
+                t = tf.text.strip()
+                szs = [r.font.size.pt for p in tf.paragraphs for r in p.runs if r.font.size]
+                max_sz = max(szs) if szs else 20
+                if max_sz <= 18 and sy >= 4.5 and effective_words(t) > 48:
+                    W(f'图下注脚过长({effective_words(t)}字): 压缩至 1 行(≤25字)，采样参数和次要说明移进讲稿')
+                if footer_top is not None and sy < footer_top - 0.05 and (sy + sh_h) > footer_top - 0.12:
+                    W(f'底部文字("{t[:18]}")过于贴近页脚，易与页脚粘连: 与页脚保持 ≥0.25 in 净距')
+                for p in tf.paragraphs:
+                    runs = [r for r in p.runs if r.text]
+                    if len(runs) >= 2 and runs[0].font.bold and not runs[1].font.bold:
+                        r0, r1 = runs[0].text.strip(), ''.join(r.text for r in runs[1:]).strip()
+                        if 2 <= len(r0) <= 6 and len(r1) >= 12 and (runs[0].text.endswith((' ', '\u3000')) or runs[1].text.startswith((' ', '\u3000'))):
+                            inline_lead_cnt += 1
+            if inline_lead_cnt >= 2:
+                inline_bold_slides.append(i)
         if not (is_cover or is_toc_or_thanks or is_reference or is_conclusion):
             has_bullet_dots = any(
                 sh.has_text_frame and (
@@ -753,12 +810,24 @@ def main():
                     + [p.font.size.pt for p in tf.paragraphs if p.font.bold and p.font.size]
                     or [0]
                 )
-                if max_bold_sz >= 22 and pics >= 1 and top >= sh_in - 1.90 and n >= 8 and not t.rstrip().endswith(('？', '?')):
-                    W(f'页底大号粗体句("{t[:22]}")易与顶部标题争抢焦点: 结论归入顶部论断，必要限制改用 16–18 pt 常规体灰字贴近对应图块')
                 if max_bold_sz >= 20 and n >= 3 and not is_fill_on(sh):
                     body_bold_big.append(t[:14])
             if connectors < 2 and len(body_bold_big) >= 4:
                 W(f'主体区 ≥20 pt 粗体文本块过多({len(body_bold_big)} 处): 全页只留顶部主标题一个视觉重音，分图短标和图注降级为 16–18 pt')
+        if not (is_cover or is_reference or (is_toc_or_thanks and not is_conclusion)):
+            for sh in iter_shapes(s.shapes):
+                if not sh.has_text_frame or getattr(sh, 'has_table', False) or is_fill_on(sh):
+                    continue
+                mid = ((sh.top or 0) + (sh.height or 0) / 2) / EMU_IN
+                t = sh.text_frame.text.strip()
+                if len(t) < 6 or not (sh_in - 1.90 <= mid < sh_in - 0.65):  # "敬请批评指正" counts
+                    continue
+                bold_sizes = [r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs
+                              if r.font.bold and r.font.size and r.text.strip()]
+                if bold_sizes and max(bold_sizes) >= 20:
+                    W(f'页底大号粗体句("{t[:22]}")与顶部标题争抢焦点: 结论归入标题，问题放 question_slide，'
+                      '统计量和限制改用 16–18 pt 常规体贴近对应图块，致谢只在讲稿里说')
+                    break
         buzz = sorted(set(BUZZ_RE.findall(screen + ' ' + notes)))
         if buzz:
             W(f'空话套话(屏上或讲稿): {"、".join(buzz)}; 写具体对象、数字和关系')
@@ -853,7 +922,9 @@ def main():
     if middot_total >= 5:
         warns.append(f'[全片] 中圆点"·"高频出现({middot_total} 处)，易显 AI 拼接味: 顶栏左侧只留"章号. 章名"，次级进度用右侧步骤条(add_stepbar)递进')
     if len(bullet_slides) >= 2:
-        warns.append(f'[全片] {len(bullet_slides)} 页使用默认小圆点"•"分点(页{",".join(map(str, bullet_slides))}): 建议改用无圆点分条（段间距 + 主色短关键词或编号），更清爽少模板味')
+        warns.append(f'[全片] {len(bullet_slides)} 页使用默认小圆点"•"分点(页{",".join(map(str, bullet_slides))}): 建议用 add_items 改为无圆点悬挂样式(num/dash/stack/kv)')
+    if len(inline_bold_slides) >= 3:
+        warns.append(f'[全片] {len(inline_bold_slides)} 页均用"加粗短词+空格+长句"同行分点(页{",".join(map(str, inline_bold_slides))})，版式偏单调且二行易折回短词下: 建议用 add_items 在 num/dash/stack/kv 多种样式间交替选用')
     k_run, k_val = [], ''
     for idx, ktxt, has_sb in kicker_seq + [(0, '', True)]:
         if ktxt and not has_sb and any(sep in ktxt for sep in ('·', '｜', '|', '—')):

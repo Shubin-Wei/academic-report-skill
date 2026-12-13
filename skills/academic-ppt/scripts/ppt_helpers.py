@@ -25,7 +25,7 @@ from lxml import etree
 from PIL import Image
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
@@ -393,7 +393,8 @@ def _kicker(slide, kicker, section=None):
     if _header_style() == "banner":
         add_box(slide, 0, 0, W, 0.60, THEME["accent"])
         text = f"{section}. {kicker}" if section else kicker
-        add_textbox(slide, x, 0, 6.0, 0.60, text, size=24, bold=True, color="FFFFFF", anchor="m", spacing=1.0)
+        kw = min(6.0, max(2.6, text_width(text, 24) + 0.45))
+        add_textbox(slide, x, 0, kw, 0.60, text, size=24, bold=True, color="FFFFFF", anchor="m", spacing=1.0)
         return
     y = THEME["header_top"]
     if section:
@@ -423,14 +424,35 @@ def add_header(slide, kicker, headline=None, logo=None, section=None):
         add_textbox(slide, 0.50, top, W - 1.0, 0.95, lines, size=hsz, bold=True, anchor="m", spacing=sp)
 
 
-def add_stepbar(slide, steps, k, x0=7.6):
-    """Progress of a method told over several pages, in the kicker line at the top right: steps = short names,
-    k = current (0-based). In 'banner' mode: pure text separated by › with a crisp floating underline on the
-    active step (no nested buttons or pills)."""
+def add_stepbar(slide, steps, k, x0=7.6, right_pad=None):
+    """Progressive sub-steps within the current section, shown on the right of the top banner (or kicker row):
+    steps = short names, k = current (0-based). In 'banner' mode: pure text separated by › with a floating
+    underline on the active step (no nested buttons). Auto-avoids a top-right logo on the slide or layout;
+    pass right_pad (inches from right edge) to reserve custom width."""
     banner = _header_style() == "banner"
     if banner:
-        sz, sep_w = 19, 0.36
-        max_w = W - 0.50 - 6.50  # leave the full left heading box clear
+        right_edge = W - (0.50 if right_pad is None else right_pad)
+        has_logo = right_pad is not None and right_pad > 0.50
+        if right_pad is None:
+            for sh in list(slide.shapes) + list(slide.slide_layout.shapes):
+                try:
+                    is_pic = sh.shape_type == MSO_SHAPE_TYPE.PICTURE
+                except Exception:
+                    is_pic = False
+                if is_pic and sh.top is not None and sh.left is not None:
+                    if (sh.top / EMU_IN) < 0.85 and (sh.left / EMU_IN) > W * 0.60:
+                        right_edge = min(right_edge, sh.left / EMU_IN - 0.30)
+                        has_logo = True
+        # Reserve actual room for the left kicker (compact '1. 章名' when a right logo is also present)
+        left_clear = 4.00 if has_logo else 6.50
+        for sh in slide.shapes:
+            if sh.has_text_frame and sh.top is not None and (sh.top / EMU_IN) < 0.55 and (sh.left or 0) / EMU_IN < 1.5:
+                kt = sh.text_frame.text.strip()
+                if kt:
+                    left_clear = max(3.20, 0.50 + text_width(kt, 24) + 0.55)
+                    break
+        sz, sep_w = 19, 0.34
+        max_w = max(2.2, right_edge - left_clear)
         while sz > 13:
             widths = [text_width(st, sz) + 0.14 for st in steps]
             if sum(widths) + sep_w * (len(steps) - 1) <= max_w:
@@ -440,7 +462,7 @@ def add_stepbar(slide, steps, k, x0=7.6):
             widths = [text_width(st, sz) + 0.14 for st in steps]
         dim_col = _blend(THEME["accent"], "FFFFFF", 0.60)
         sep_col = _blend(THEME["accent"], "FFFFFF", 0.74)
-        x = W - 0.50 - (sum(widths) + sep_w * (len(steps) - 1))
+        x = right_edge - (sum(widths) + sep_w * (len(steps) - 1))
         for i, name in enumerate(steps):
             on = i == k
             w = widths[i]
@@ -454,7 +476,8 @@ def add_stepbar(slide, steps, k, x0=7.6):
                             align="c", anchor="m", spacing=1.0, wrap=False)
                 x += sep_w
         return
-    x1, gap = W - 0.40, 0.05
+    x1 = W - (0.40 if right_pad is None else right_pad)
+    gap = 0.05
     y0, bh = THEME["header_top"], 0.38
     bw = (x1 - x0 - gap * (len(steps) - 1)) / len(steps)
     for i, name in enumerate(steps):

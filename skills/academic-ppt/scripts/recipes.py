@@ -41,11 +41,12 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 
 # ---------------------------------------------------------------- 4. Left figure + right table or metadata
 # s = H.content_slide(prs, "数据与方法", "观测设计：12个站点、3年连续记录", None, notes="讲稿")
-# fig = H.add_picture_fit(s, "fig_site", 0.5, H.TOP, 6.9, H.BOTTOM - H.TOP, ha="l")
+# fig = H.add_picture_fit(s, "fig_site", 0.5, H.TOP, 7.6, H.BOTTOM - H.TOP, ha="l")
+# rx = fig[0] + fig[2] + 0.40  # ALWAYS derive right column from actual placed image width (height-limited figs shrink!)
 # H.add_three_line_table(s, [["数据", "数量", "时段"], ["站点", "12 个", "2022–2024"]],
-#                        7.7, H.TOP + 0.6, 5.1, 2.6, col_widths=[2.0, 1.1, 2.0], size=18)
-# Or bullets on the right (ONLY info not shown in the figure):
-# H.add_textbox(s, 8.6, H.TOP + 0.6, 4.2, 3.5, ["样本量 n = 120", "控制变量：海拔、风速"], bullets=True)
+#                        rx, H.TOP + 0.6, H.W - 0.5 - rx, 2.6, col_widths=[2.0, 1.1, 2.0], size=18)
+# Or bullets on the right (ONLY info not shown in the figure; stacked figs use max(f[0]+f[2]) + 0.40):
+# H.add_textbox(s, rx, H.TOP + 0.6, H.W - 0.5 - rx, 3.5, ["样本量 n = 120", "控制变量：海拔、风速"], bullets=True)
 
 # ---------------------------------------------------------------- 5. Multi-panel figure row (a)(b) + shared line
 # s = H.content_slide(prs, "结果", "两组标度关系对比", "Author (2024)", notes="讲稿")
@@ -64,8 +65,9 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # H.add_flow(s, steps, 0.6, H.TOP + 0.05, H.W - 1.2, box_h=0.75,
 #            details=[["1 Hz", "连续记录"], ["剔除异常", "约 6%"], ["25 m 分箱", "指数拟合"], ["交叉验证", "对比模型"]])
 # H.add_picture_fit(s, "fig_trace", 0.6, 3.95, H.W - 1.2, H.BOTTOM - 3.95, ha="c")
-# On follow-up method slides, mark the active step in the top-right kicker line:
-# H.add_stepbar(s, steps, 2)  # optional on multi-step methods only; skip if the header already has a logo
+# On follow-up slides within a section, keep left kicker concise ("1. 地震成像") and show progressive sub-steps
+# on the right (auto-avoids a top-right logo, or pass right_pad=...); never repeat static "章名 · 小标题" on every page:
+# H.add_stepbar(s, steps, 2)
 
 # ---------------------------------------------------------------- 7. Formula (STIX serif) + term blocks + schematic
 # eq = H.render_formula_png(r"$\Delta T(d)=\Delta T_\mathrm{max}\,e^{-d/L}$", "figures/eq01.png", fontsize=40)

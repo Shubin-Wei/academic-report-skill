@@ -10,9 +10,10 @@ An agent skill for academic presentations: group meetings, conference talks, cou
 
 It does more than generate slides. It runs the whole process:
 
-- **Assertion–evidence slides**: each slide states its conclusion in a one-sentence headline and shows the figure, table or formula that proves it; the headlines alone read as the argument of the talk (Alley & Neeley 2005; Garner & Alley 2013).
-- **Structure before formatting**: you confirm the topic, the outline and the first draft; structure is asked about separately and repeatedly, so formatting work is not thrown away later. Group meetings get a light process, defences the full one.
+- **Assertion–evidence slides**: result slides pair a scoped finding with its evidence. Methods and location slides can use descriptive titles (Alley & Neeley 2005; Garner & Alley 2013).
+- **Structure before formatting**: you confirm the topic, the outline and the first draft; confirmed structure is revisited only when it changes. Group meetings get a light process, defences the full one.
 - **The researcher's judgement**: before starting, the skill asks what you most want the audience to remember, what surprised you, and where you expect to be challenged; the script tells the choices and surprises, not only the results.
+- **Reading published figures**: show matched detail crops with a locator, check axes and timing before comparing profiles, and distinguish observations from interpretations. See the [figure guide](skills/academic-ppt/references/paper-figures.md).
 - **Figures as evidence**: figures from papers are cut at 300 dpi and annotated with accurate boxes, rings, leaders and labels; no AI-generated images.
 - **Sources and citations**: every statement on screen and in the script is traced to a quoted sentence in its source; author–year citations on the slide, "Modified from …" for changed figures, a reference list in GB/T 7714—2015 or APA 7, and an automatic check that citations and the reference list match.
 - **Speaker notes**: a full script in the notes of each slide, with duration estimates and optional "reach this slide by" times.
@@ -107,6 +108,7 @@ skills/academic-ppt/
   agents/openai.yaml          display name and default prompt for Codex
   references/
     design-and-figures.md     slide anatomy, headlines, type sizes, colour, layouts, banned styles, figures, field patterns
+    paper-figures.md          matched details, profile comparisons and visual checks
     script-and-citations.md   speaker notes, timing, Q&A prep, on-slide citations and reference list
     templates.md              outline, source check, notes, Q&A, confirmation questions, review prompts, literature brief
   scripts/

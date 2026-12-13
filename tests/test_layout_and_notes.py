@@ -132,6 +132,60 @@ class LayoutAndNotesTests(unittest.TestCase):
         result2 = run("audit_deck.py", out2)
         self.assertIn("水平空沟过大", result2)
 
+    def test_audit_flags_empty_cover_fields_and_table_splits_multiline_cells(self):
+        prs = H.new_presentation()
+        H.title_slide(prs, ["浅部滑移机制"], "汇报人：", "单位：地球物理系", notes=self.notes)
+        s = H.content_slide(prs, "结果", "三期测线观测参数对比", None, self.notes)
+        tbl_shape = H.add_three_line_table(
+            s, [["测线", "时间\n(年)"], ["HD33B", "1999\n2011"]], 0.8, 2.0, 11.7, 2.4,
+        )
+        # Multi-line header & data cells must split into separate styled paragraphs
+        hdr_tf = tbl_shape.table.cell(0, 1).text_frame
+        self.assertEqual([p.text for p in hdr_tf.paragraphs], ["时间", "(年)"])
+        self.assertTrue(all(p.alignment == hdr_tf.paragraphs[0].alignment for p in hdr_tf.paragraphs))
+        self.assertTrue(all(p.runs[0].font.bold for p in hdr_tf.paragraphs))
+        out = self.dir / "cover_table.pptx"
+        H.save(prs, str(out))
+        result = run("audit_deck.py", out)
+        self.assertIn('封面信息留空("汇报人：")', result)
+        self.assertNotIn('封面信息留空("单位：地球物理系")', result)
+
+    def test_pdf_tools_creates_parent_dir_and_validates_bounds(self):
+        try:
+            import pymupdf
+        except ImportError:
+            import fitz as pymupdf
+        pdf_path = self.dir / "sample.pdf"
+        with pymupdf.open() as doc:
+            pg = doc.new_page(width=200, height=300)
+            pg.insert_text((20, 40), "Test Figure")
+            doc.save(pdf_path)
+
+        nested_out = self.dir / "nested" / "crops" / "fig1.png"
+        run("pdf_tools.py", "crop", pdf_path, "1", "0.0", "0.0", "0.5", "0.5", nested_out, "--dpi", "72")
+        self.assertTrue(nested_out.exists())
+
+        bad_page = subprocess.run(
+            [sys.executable, str(SCRIPTS / "pdf_tools.py"), "crop", str(pdf_path), "2", "0", "0", "1", "1", str(nested_out)],
+            text=True, capture_output=True,
+        )
+        self.assertNotEqual(bad_page.returncode, 0)
+        self.assertIn("out of range", bad_page.stderr)
+
+        bad_box = subprocess.run(
+            [sys.executable, str(SCRIPTS / "pdf_tools.py"), "crop", str(pdf_path), "1", "0.6", "0.0", "0.4", "0.5", str(nested_out)],
+            text=True, capture_output=True,
+        )
+        self.assertNotEqual(bad_box.returncode, 0)
+        self.assertIn("invalid crop box", bad_box.stderr)
+
+        bad_range = subprocess.run(
+            [sys.executable, str(SCRIPTS / "pdf_tools.py"), "pages", str(pdf_path), "0", "1"],
+            text=True, capture_output=True,
+        )
+        self.assertNotEqual(bad_range.returncode, 0)
+        self.assertIn("invalid page range", bad_range.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

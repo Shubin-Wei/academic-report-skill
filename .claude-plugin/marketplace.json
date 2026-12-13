@@ -1,11 +1,11 @@
 {
   "name": "academic-ppt",
   "owner": { "name": "Shubin Wei" },
-  "metadata": { "description": "中文学术汇报 PPT 技能", "version": "1.0.0" },
+  "metadata": { "description": "中英文学术汇报 PPT 技能", "version": "1.0.0" },
   "plugins": [
     {
       "name": "academic-ppt",
-      "description": "中文学术汇报 PPT：先定结构再改格式，证据配图与图上标注，逐句出处核对，备注讲稿，审计与渲染自检。",
+      "description": "中英文学术汇报 PPT：先定结构再改格式，论断—证据配图与图上标注，逐句出处核对，备注讲稿与上台提示词，审计与渲染自检。",
       "source": "./",
       "strict": false,
       "skills": ["./skills/academic-ppt"]

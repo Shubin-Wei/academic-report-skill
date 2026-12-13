@@ -11,6 +11,7 @@ Cut the figure without its caption, then look at every crop: neighbouring text o
 cut-off legends, watermarks. Record the page and box of each crop in the talk's scripts/crop_figures.py.
 """
 import argparse
+from pathlib import Path
 import sys
 
 try:
@@ -21,30 +22,40 @@ from PIL import Image
 
 
 def pages(pdf, first, last, cols=2, width=700, out=None):
-    doc = pymupdf.open(pdf)
+    if first < 1 or last < first:
+        sys.exit(f"invalid page range {first}-{last}: first must be >= 1 and <= last")
     ims = []
-    for p in range(first - 1, min(last, len(doc))):
-        page = doc[p]
-        z = width / page.rect.width
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(z, z))
-        ims.append(Image.frombytes("RGB", (pix.width, pix.height), pix.samples))
+    with pymupdf.open(pdf) as doc:
+        total = len(doc)
+        for p in range(first - 1, min(last, total)):
+            page = doc[p]
+            z = width / page.rect.width
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(z, z))
+            ims.append(Image.frombytes("RGB", (pix.width, pix.height), pix.samples))
     if not ims:
-        sys.exit(f"no pages {first}-{last} in {pdf} ({len(doc)} pages)")
+        sys.exit(f"no pages {first}-{last} in {pdf} ({total} pages)")
     w, h = max(i.width for i in ims), max(i.height for i in ims)
     rows = (len(ims) + cols - 1) // cols
     sheet = Image.new("RGB", (w * cols, h * rows), "white")
     for k, im in enumerate(ims):
         sheet.paste(im, ((k % cols) * w, (k // cols) * h))
     out = out or f"pages_{first}_{last}.png"
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out)
-    print(out, sheet.size, "pages in pdf:", len(doc))
+    print(out, sheet.size, "pages in pdf:", total)
 
 
 def crop(pdf, page, x0, y0, x1, y1, out, dpi=300):
-    pg = pymupdf.open(pdf)[page - 1]
-    r = pg.rect
-    clip = pymupdf.Rect(r.x0 + x0 * r.width, r.y0 + y0 * r.height, r.x0 + x1 * r.width, r.y0 + y1 * r.height)
-    pix = pg.get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), clip=clip)
+    if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
+        sys.exit(f"invalid crop box ({x0}, {y0}, {x1}, {y1}): expected 0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1")
+    with pymupdf.open(pdf) as doc:
+        if not (1 <= page <= len(doc)):
+            sys.exit(f"page {page} out of range 1..{len(doc)} in {pdf}")
+        pg = doc[page - 1]
+        r = pg.rect
+        clip = pymupdf.Rect(r.x0 + x0 * r.width, r.y0 + y0 * r.height, r.x0 + x1 * r.width, r.y0 + y1 * r.height)
+        pix = pg.get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), clip=clip)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
     pix.save(out)
     print(out, pix.width, pix.height)
 

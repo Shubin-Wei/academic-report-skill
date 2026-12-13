@@ -47,11 +47,12 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # rx = fig[0] + fig[2] + 0.40  # ALWAYS derive right column from actual placed image width (height-limited figs shrink!)
 # H.add_three_line_table(s, [["数据", "数量", "时段"], ["站点", "12 个", "2022–2024"]],
 #                        rx, H.TOP + 0.6, H.W - 0.5 - rx, 2.6, col_widths=[2.0, 1.1, 2.0], size=18)
-# Or bulletless structured lists via add_items (vary styles across slides; avoid default • dots & inline bold walls):
-# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], ["主断层沿沉积层延伸", "上盘推覆诱发滑塌"], style="num")
-# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("1999年", "震前基线"), ("2011年3月", "震后11天")], style="kv")
-# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("样本范围", "n = 120"), ("限制", "不排除余滑")], style="stack")
-# Other markers with hanging indent: style="dash" (—), style="square" (▪), style="arrow" (▸).
+# Or PowerPoint-native non-round bullets & structured lists via add_items (avoid round • dots & bare dashes —):
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], ["测深见上盘向海移约50 m，尚未证实破裂直达海沟", "三期观测覆盖1999年基线与2011年两次复测"], style="square")
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], ["主断层沿沉积层延伸并分出分支逆断层", "上盘推覆约50 m诱发陆坡失稳滑塌"], style="num")
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("1999年", "震前基线剖面"), ("2011年3月", "震后11天同线复测")], style="kv")
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("样本范围", "n = 120，覆盖三个夏季"), ("对比限制", "复测距主震11天，不排除余滑")], style="stack")
+# Native PowerPoint bullet symbols (accent-coloured, fallback-free, editable): style="square" (■), "diamond" (◆), "arrow" (»), "hollow" (□).
 # For two stacked left figures (before/after), align two separate right add_items blocks to top fig & bottom fig!
 
 # ---------------------------------------------------------------- 5. Multi-panel figure row (a)(b) + shared line

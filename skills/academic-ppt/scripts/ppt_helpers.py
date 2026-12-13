@@ -117,7 +117,6 @@ _LAYOUT_PROMPT_RE = re.compile(r"(Title in here|Click to add|Lorem ipsum|单击�
 def _strip_layout_prompts(prs):
     """Clear dummy prompt text (e.g. '单击添加您的标题') hidden inside non-placeholder group shapes of a template's
     layouts, while keeping decorative shapes, logos and banners intact."""
-    from pptx.enum.shapes import MSO_SHAPE_TYPE
 
     def walk(shapes):
         for sh in shapes:
@@ -286,11 +285,21 @@ def fit_headline(headline, width, size=HEADLINE_PT, min_size=22):
     return split_two_lines(headline, two_sz, width), two_sz
 
 
+# Native PowerPoint non-round bullet presets: (glyph, buSzPct) — chosen for Microsoft YaHei & Arial coverage (no fallback)
+_BULLET_SPECS = {
+    "square": ("■", 58000),
+    "diamond": ("◆", 72000),
+    "arrow": ("»", 90000),
+    "hollow": ("□", 58000),
+}
+
+
 def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align="l", anchor="t",
-                spacing=1.25, bullets=False, after=0, wrap=True):
+                spacing=1.25, bullets=False, after=0, wrap=True, bullet_color=None):
     """paras: list of str, or of [(text, {size, bold, color, italic, sub, sup})] for mixed runs in one paragraph.
-    Numbers keep their units on the same line (including m²/in³). Prefer clean spacing (bullets=False, after=14)
-    with a short bold accent lead-in over default bullet dots."""
+    Numbers keep their units on the same line (including m²/in³).
+    bullets: False (default), True (native PowerPoint '■' square bullet in THEME['accent'], never round '•'),
+    or 'square'/'diamond'/'arrow'/'hollow' (or a custom single glyph)."""
     tb = slide.shapes.add_textbox(I(x), I(y), I(w), I(h))
     tf = tb.text_frame
     tf.word_wrap = wrap
@@ -298,20 +307,34 @@ def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align
     tf.vertical_anchor = {"t": MSO_ANCHOR.TOP, "m": MSO_ANCHOR.MIDDLE, "b": MSO_ANCHOR.BOTTOM}[anchor]
     if isinstance(paras, str):
         paras = [paras]
+    bchar, bsz = None, 75000
+    if bullets:
+        key = "square" if bullets is True else bullets
+        if key in _BULLET_SPECS:
+            bchar, bsz = _BULLET_SPECS[key]
+            if key == "diamond" and THEME["lang"] == "en":
+                bchar, bsz = _BULLET_SPECS["square"]  # Arial lacks ◆; stay fallback-free
+        else:
+            bchar, bsz = str(bullets), 75000
+    bcol = bullet_color or THEME["accent"]
     for k, para in enumerate(paras):
         p = tf.paragraphs[0] if k == 0 else tf.add_paragraph()
         p.alignment = {"l": PP_ALIGN.LEFT, "c": PP_ALIGN.CENTER, "r": PP_ALIGN.RIGHT}[align]
         p.line_spacing = spacing
-        if after:
+        is_last = (k == len(paras) - 1)
+        if after and not (is_last and anchor == "m"):
             p.space_after = Pt(after)
-        if bullets:
-            if not after:
-                p.space_after = Pt(size * 0.6)
+        if bchar:
+            if not after and not (is_last and anchor == "m"):
+                p.space_after = Pt(size * 0.65)
             ppr = p._p.get_or_add_pPr()
             ppr.set("marL", str(int(0.28 * EMU_IN)))
             ppr.set("indent", str(-int(0.28 * EMU_IN)))
+            bu_clr = etree.SubElement(ppr, qn("a:buClr"))
+            etree.SubElement(bu_clr, qn("a:srgbClr")).set("val", bcol)
+            etree.SubElement(ppr, qn("a:buSzPct")).set("val", str(bsz))
             etree.SubElement(ppr, qn("a:buFont")).set("typeface", THEME["latin"])  # else LibreOffice uses OpenSymbol
-            etree.SubElement(ppr, qn("a:buChar")).set("char", "•")
+            etree.SubElement(ppr, qn("a:buChar")).set("char", bchar)
         for text, st in ([(para, {})] if isinstance(para, str) else para):
             r = p.add_run()
             r.text = keep_units(text)
@@ -321,22 +344,33 @@ def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align
     return tb
 
 
-def add_items(slide, x, y, w, h, items, style="num", size=20, anchor="m", spacing=1.22,
+def add_items(slide, x, y, w, h, items, style="square", size=20, anchor="m", spacing=1.25,
               gap=0.22, label_w=None, color=None, accent_color=None):
-    """Structured bulletless list with hanging alignment — avoids default '•' dots and monotonous inline bold text.
-    items: list of str, or list of (label, body) tuples (required for style='stack' and style='kv').
+    """Structured list with PowerPoint-native non-round bullets or clean hanging columns (never round '•' dots).
+    items: list of str, or list of (label, body) tuples.
     style:
-      'num'    — fixed left accent numerals ('01', '02', ...) + hanging-aligned body column
-      'dash'   — refined '—' marker in accent colour + hanging-aligned body column
-      'square' — crisp '▪' marker in accent colour + hanging-aligned body column
-      'arrow'  — crisp '▸' marker in accent colour + hanging-aligned body column
-      'stack'  — two-tier: accent bold short title on line 1, clean dark body directly below
-      'kv'     — two-column key–value alignment (fixed left key column, left-aligned right value)
+      'square'  — native PowerPoint '■' bullet in accent colour, single editable textbox with hanging indent (default)
+      'diamond' — native PowerPoint '◆' bullet in accent colour (falls back to '■' in English/Arial)
+      'arrow'   — native PowerPoint '»' chevron bullet in accent colour
+      'hollow'  — native PowerPoint '□' hollow square bullet in accent colour
+      'num'     — fixed left accent numerals ('01', '02', ...) + hanging-aligned body column
+      'stack'   — two-tier: accent bold short title on line 1, clean dark body directly below
+      'kv'      — two-column key–value alignment (fixed left key column, left-aligned right value)
     anchor='m' vertically centres the whole list inside (y .. y+h) so short lists never leave bottom dead space."""
     if not items:
         return []
     ac = accent_color or THEME["accent"]
     ic = color or THEME["ink"]
+    if style in _BULLET_SPECS:
+        paras = []
+        for it in items:
+            if isinstance(it, (tuple, list)) and len(it) == 2:
+                paras.append([(f"{it[0]}：", {"bold": True, "color": ac}), (str(it[1]), {"color": ic})])
+            else:
+                paras.append(str(it))
+        tb = add_textbox(slide, x, y, w, h, paras, size=size, color=ic, anchor=anchor, spacing=spacing,
+                         bullets=style, after=max(10, int(round(gap * 72))), bullet_color=ac)
+        return [tb]
     # Normalize items to (head, body) pairs
     norm = []
     for idx, it in enumerate(items, 1):
@@ -876,11 +910,13 @@ def add_three_line_table(slide, data, x, y, w, h, col_widths=None, size=20, head
             top = 1.5 if ri == 0 else 0
             bottom = 0.75 if ri == 0 else (1.5 if ri == rows - 1 else 0)
             _cell_borders(cell, (0, 0, top, bottom), color)
-            p = cell.text_frame.paragraphs[0]
-            p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
-            r = p.add_run()
-            r.text = keep_units(str(val))
-            set_run_font(r, size + (1 if ri == 0 else 0), bold=(ri == 0 or (ri, ci) in bold_cells))
+            tf = cell.text_frame
+            for li, line in enumerate(str(val).split("\n")):
+                p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
+                p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
+                r = p.add_run()
+                r.text = keep_units(line)
+                set_run_font(r, size + (1 if ri == 0 else 0), bold=(ri == 0 or (ri, ci) in bold_cells))
     return shape
 
 

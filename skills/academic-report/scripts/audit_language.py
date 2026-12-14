@@ -1,4 +1,5 @@
-"""Language checks for audit_report.py: register, punctuation and quotes, units, and the four AI-style traits."""
+"""Language checks for audit_report.py: register, punctuation and quotes, units, the four AI-style traits and
+giveaways (text that shows at a glance the writer did not write it)."""
 import re
 
 HAN = r"[\u4e00-\u9fff]"
@@ -29,6 +30,28 @@ ZH_AI = [
               r"综上所述|总而言之|总的来说|由此可见|"
               r"不难看出|可以看出|希望本文|希望能为|相信|您|请注意|取得了(?:良好|显著|较好)的?(?:效果|成果)|系统(?:、|地)?全面地?"),
 ]
+# G1: giveaways (language.md §5): traces of a chat, a generator or a template that no writer leaves in their own text
+GIVEAWAY = [
+    ("对话残留", r"根据(?:您|你)|按照?(?:您|你)的|(?:您|你)(?:提供|给出|上传|发来|要求)的?|"
+                r"(?:根据|按照)(?:所|你|您)?提供的(?:资料|材料|文件|内容|信息)|以下是(?:修改|修订|润色|改写|整理|生成|撰写|完善|优化)后?的|"
+                r"希望[^。]{0,8}对(?:你|您)有所?帮助|(?:可以|请|随时)告诉我|"
+                r"作为(?:一个|一名)?(?:AI|人工智能|语言模型|大模型|助手)|知识截止|截至我(?:的|所)|"
+                r"我(?:无法|不能)(?:访问|浏览|联网|查看原文)"),
+    ("占位符", r"\[(?:此处|在此|插入|请|待|TODO|TBD)[^\]]{0,20}\]|【[^】]{0,20}(?:插入|此处|待补|待填|请填|替换)[^】]{0,20}】|"
+              r"此处(?:可|应|需|请)?(?:插入|补充|添加|放置|填写|替换)|待(?:补充|填写)|"
+              r"(?<![A-Za-z])(?:XXX?|xxx?|××+)(?:大学|学院|学校|公司|市|省|县|老师|同学|年|月|日)|某某|"
+              r"(?:虚构|编造)的?数据"),
+    ("conversation residue", r"(?i)\bas an AI\b|\bas a (?:large )?language model\b|\bknowledge cut-?off\b|"
+                             r"\bas of my last (?:update|training)\b|\bI (?:cannot|can't|do not|don't) (?:access|browse)\b|"
+                             r"\bhere(?: is|'s) (?:the|a|your) (?:revised|updated|rewritten|polished|improved|edited)\b|"
+                             r"\b(?:based on|from) (?:the|your) (?:provided|uploaded|attached) (?:materials?|data|documents?|"
+                             r"files?|information|text)\b|\byou (?:provided|uploaded|requested)\b|\blet me know\b|"
+                             r"\bI hope (?:this|it) helps\b|\bfeel free to\b"),
+    ("placeholder", r"(?i)\[(?:insert|add|placeholder|TODO|TBD|your|author name|citation needed)[^\]]{0,30}\]|"
+                    r"\bTODO\b|\bTBD\b|lorem ipsum|\bYour Name\b|\b(?:University|Department) of XX?X?\b"),
+    ("emoji", "[\U0001F300-\U0001FAFF\u2600-\u26FF\u2705\u274C\u2728\u2757\u2B50]"),
+]
+MD_RESIDUE = r"\*\*[^*\n]+\*\*|^#{1,6}\s|```"
 ZH_LINKS = r"^(?:此外|另外|同时|与此同时|因此|然而|而且|并且|值得注意的是|需要指出的是|总之|综上)"
 EN_REGISTER = [
     ("contraction", r"\b(?:don't|doesn't|can't|won't|isn't|aren't|it's|that's|we're|didn't|wasn't)\b"),
@@ -57,8 +80,10 @@ def ctx(text, m, n=14):
     return "…" + text[max(0, m.start() - n): m.end() + n].replace("\n", " ") + "…"
 
 
-def check_language(items, lang, R, tex=False):
+def check_language(items, lang, R, tex=False, md=False):
     for kind, t, w in items:
+        if kind in ("p", "cap", "h"):
+            check_giveaways(t, w, R, md)
         if kind == "h":
             if re.search(r"[?？]$", t) or re.search(r"[。.]$", t):
                 R.add("FAIL", "H1", w, f"heading is a question or sentence: {t}")
@@ -103,6 +128,16 @@ def check_language(items, lang, R, tex=False):
         if kind == "p" and re.match(r"^(资料来源|数据来源|来源)[：:]", t):
             R.add("WARN", "F2", w, f"separate source line; put the citation in the caption: {t[:30]}")
     check_smoothness(items, lang, R)
+
+
+def check_giveaways(t, w, R, md):
+    """G1: text that shows at a glance the writer did not write it (language.md §5)."""
+    for name, pat in GIVEAWAY:
+        for m in re.finditer(pat, t):
+            R.add("FAIL", "G1", w, f"{name}「{m[0]}」{ctx(t, m)}")
+    if not md:  # in the build_docx.py source **bold** and # headings are markup; in Word or LaTeX they are left over
+        for m in re.finditer(MD_RESIDUE, t, re.M):
+            R.add("FAIL", "G1", w, f"Markdown left in the text「{m[0][:12]}」{ctx(t, m)}")
 
 
 def check_zh_quotes(t, w, R, tex):

@@ -30,6 +30,9 @@ Checks (FAIL must be fixed; each WARN is read in context and either fixed or kep
   Z2 colloquial words, absolute claims, defensive hedges (WARN, with context)
   Z4 the four AI-style traits: empty safe words, symmetric build-up, over-smooth prose (linking words opening
      paragraph after paragraph), assistant voice (WARN, with context)
+  G1 giveaways, text that shows at a glance the writer did not write it (FAIL): chat residue ("根据您提供的",
+     "以下是修改后的", "as an AI", "let me know"), placeholders ("[此处插入图]", "XX大学", "TODO"), emoji, and
+     Markdown marks left in Word or LaTeX text (**, #, ```)
   Z3 number and unit without a space, e.g. 5km; in Word/Markdown, a typed space between Chinese and Latin
      letters or digits (WARN; Word inserts that gap itself)
   S1 "显著/significant" with no statistical test nearby (WARN)
@@ -315,7 +318,7 @@ def main():
     han, words = count_words(items)
     lang = a.lang or ("zh" if han > words else "en")
     R = Report()
-    check_language(items, lang, R, tex=path.suffix == ".tex")
+    check_language(items, lang, R, tex=path.suffix == ".tex", md=path.suffix == ".md")
     check_etal(items, lang, R)
     check_citations(items, R)
     check_marks(items, lang, R, a.inline_numeric)

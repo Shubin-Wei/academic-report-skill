@@ -180,6 +180,21 @@ Lee K, 2019. Unused[J]. Journal, 1: 1-2.
     assert "straight quote" in out
 
 
+def test_audit_giveaways(tmp_path):
+    code, out = audit(tmp_path, """# 引言
+以下是修改后的报告。根据您提供的资料，××大学的样地见[此处插入图1]。
+
+As an AI language model, I cannot access the paper; let me know. ✅
+""")
+    assert code == 1
+    for hit in ("以下是修改后的", "根据您", "××大学", "[此处插入图1]", "As an AI", "I cannot access", "let me know", "✅"):
+        assert f"「{hit}」" in out, (hit, out)
+    tex = tmp_path / "m.tex"
+    tex.write_text("\\documentclass{article}\n\\begin{document}\n\\section{引言}\n"
+                   "城市公园的**降温距离**随面积增大，这一规律在多个城市均有观测。\n\\end{document}\n", encoding="utf-8")
+    assert "Markdown left in the text" in run("audit_report.py", tex).stdout
+
+
 def test_audit_secondary_citation_counts_source_only(tmp_path):
     code, out = audit(tmp_path, """# 引言
 该公式见（Yielding et al., 1997，转引自 Pei et al., 2015）。

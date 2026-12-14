@@ -15,7 +15,7 @@
 python <skill-dir>/scripts/pdf_tools.py pages paper.pdf 3 6            # 翻页找图
 python <skill-dir>/scripts/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 figures/fig2_1.png --dpi 300
 ```
-只截图本身，不带原图题；截完放大检查：没有切掉坐标轴、图例、比例尺，没有混进邻近文字和别的分图。截图坐标写进成果目录的 `scripts/crop_figures.py`，便于重截。原图只用一部分时写“（据……修改）”还是原图截取，按 `citations.md` §3。
+只截图本身，不带原图题；截完放大检查：没有切掉坐标轴、图例、比例尺，没有混进邻近文字和别的分图。截图坐标写进 `$WORKDIR/scripts/crop_figures.py`，便于重截；截出的图只把正文用到的放进成品。原图只用一部分时写“（据……修改）”还是原图截取，按 `citations.md` §3。
 
 ## 3. 自绘图
 
@@ -28,7 +28,7 @@ python <skill-dir>/scripts/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig
 - **剖面**：两端标注端点名或坐标；深度方向可以拉伸，注明垂向放大倍数（V.E.）。
 - **连续场**（温度、速度、浓度等）用插值显示，不用方块像素；不加遮罩时，在文中用分辨率检验说明可信范围。
 - **分辨率**：位图 300 dpi 以上（线图 600 dpi），LaTeX 优先用 PDF 矢量图；Word 里保持原分辨率，不为文件体积降采样。
-- 出图脚本放 `scripts/`，图名用英文（`fig3_1_decay.png`），能重跑。
+- 出图脚本放 `$WORKDIR/scripts/`，能重跑；成品只放生成的图，图名用英文（`fig3_1_decay.png`）。
 
 ## 4. 图题、表题与注
 

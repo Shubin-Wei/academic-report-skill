@@ -11,6 +11,7 @@ An agent skill for academic written reports: course reports, literature reviews,
 It runs the whole process, not only the typesetting:
 
 - **Asks before writing**: LaTeX or Word; the school's writing rules, the journal's guide or a sample report to follow; cover, title page, declarations, abstracts, contents, acknowledgements and appendices; the citation style (GB/T 7714—2015 author–year or numeric, GB/T 7714—2025, APA 7, journal styles) and other language rules. For a journal manuscript it first asks for the target journal, its guide for authors and its template, and the journal's format wins. The answers go into a one-page rules sheet that the formatting and the checks follow.
+- **Only the finished files**: by default only the `.docx`, or the LaTeX sources and `.pdf` (plus a PDF of the Word version when asked), go into your folder; the rules sheet, outline, source check, scripts and previews stay in a system temp folder, are shown to you in the conversation, and are exported only on request.
 - **Structure before formatting**: an outline that starts from the questions the report answers; chapters are organised by question, not by paper, case or date; the outline and the first draft are confirmed for structure before any polishing.
 - **Academic language**: formal register, no absolute claims, no defensive hedging, measurements kept apart from inferences and simulations, patterns told in words with only the key numbers (series of values go into tables), and a checklist of AI-style writing in Chinese and English.
 - **Sources you can check**: every borrowed fact is traced to a quoted sentence; in-text citations and the reference list match one to one; reference entries are checked against Crossref; secondary citations are marked.
@@ -89,7 +90,7 @@ The scripts work on their own:
 S=skills/academic-report/scripts
 python $S/build_docx.py report.toml               # report.md + report.toml → report.docx
 python $S/audit_report.py report.md               # wording, number density, citations, figure/table mentions (.md, .docx, .tex)
-python $S/check_pdf.py report.docx --sheet        # render via LibreOffice, check pages, write contact sheets
+python $S/check_pdf.py report.docx --sheet        # render via LibreOffice, check pages, contact sheets (to a temp folder; --out)
 python $S/check_pdf.py main.pdf --pages 5-8       # LaTeX output; full-size PNGs of pages 5–8
 python $S/verify_refs.py report.md                # reference list against Crossref (.md, .txt, .bib)
 python $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # cut a figure at 300 dpi

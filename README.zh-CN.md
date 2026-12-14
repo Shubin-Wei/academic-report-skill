@@ -11,6 +11,7 @@
 它管的是整个写作过程，不只是排版：
 
 - **先问再写**：LaTeX 还是 Word；按哪份学校规范、期刊指南或范例；要不要封面、扉页、声明、中英文摘要、目录、致谢、附录；引用用 GB/T 7714—2015 著者—出版年制还是顺序编码制、GB/T 7714—2025、APA 7 或期刊格式；还有哪些语言要求。期刊稿件先问目标期刊、投稿要求和格式模板，格式以期刊为准。答案写成一页“规范摘录”，排版和自检都照它执行。
+- **只交成品**：默认只向你的目录输出 Word 的 `.docx`，或 LaTeX 的源文件与 `.pdf`（要 PDF 时 Word 版也给）；规范摘录、大纲、出处核对、脚本、预览图都放在系统临时目录，在对话中给你确认，你要时才导出。
 - **先定结构再改格式**：大纲从报告要回答的问题写起，章节按问题组织，不按文献、案例或时间罗列；大纲和初稿都先确认结构，再磨格式。
 - **学术语言**：书面语，不绝对化，不防御式写作，测量、推断和模拟分开说；正文以文字讲规律，数字少而关键，成组数值进表格；附中英文“AI 味”清单。
 - **出处可查**：借来的每条事实都对应原文摘句；正文引用与文献表一一对应；题录逐条对 Crossref 核实；转引注明。
@@ -89,7 +90,7 @@ pip install python-docx pymupdf matplotlib numpy pillow pypandoc_binary   # Pyth
 S=skills/academic-report/scripts
 python $S/build_docx.py report.toml               # report.md + report.toml → report.docx
 python $S/audit_report.py report.md               # 语体、数字堆砌、引用、图表提及（.md、.docx、.tex）
-python $S/check_pdf.py report.docx --sheet        # 经 LibreOffice 渲染，逐页检查，出缩略图
+python $S/check_pdf.py report.docx --sheet        # 经 LibreOffice 渲染，逐页检查，出缩略图（写进临时目录，--out 可改）
 python $S/check_pdf.py main.pdf --pages 5-8       # LaTeX 输出；第 5–8 页全尺寸图
 python $S/verify_refs.py report.md                # 文献表对 Crossref（.md、.txt、.bib）
 python $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # 300 dpi 截图

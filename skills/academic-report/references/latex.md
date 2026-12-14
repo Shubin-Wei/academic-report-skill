@@ -36,12 +36,13 @@ refs.bib            核实过的题录
 figures/            图
 ```
 
-复制整个目录到成果目录，只留用得上的入口文件，编译：
+LaTeX 源文件本身就是成品：复制到用户目录，只留用得上的入口文件，编译：
 
 ```bash
 latexmk -xelatex main.tex          # 或 article.tex；也可 xelatex → bibtex → xelatex → xelatex
 python <skill-dir>/scripts/audit_report.py main.tex
-python <skill-dir>/scripts/check_pdf.py main.pdf --sheet --first 4   # 从正文第一页查起
+python <skill-dir>/scripts/check_pdf.py main.pdf --sheet --first 4 --out $WORKDIR   # 缩略图进工作目录
+latexmk -c                         # 清掉 .aux .log 等中间文件
 ```
 
 前置部分只放用户在问卷里选了的：
@@ -120,4 +121,4 @@ python <skill-dir>/scripts/check_pdf.py main.pdf --sheet --first 4   # 从正文
 
 ## 6. 交付
 
-交 `main.pdf` 和整个源码目录（含 `reportstyle.sty`、`figures/`、`refs.bib`），删去 `.aux`、`.log` 等中间文件（`latexmk -c`）。用户要在 Overleaf 上改的，打包上传前确认编译器设为 XeLaTeX。
+只交 `main.pdf`（或 `article.pdf`）和能编译它的源文件：入口 `.tex`、`reportstyle.sty`、`chapters/`、`refs.bib`、正文用到的图；删去 `.aux`、`.log`、`.bbl` 等中间文件（`latexmk -c`）、没用到的入口文件和图，出图脚本留在 `$WORKDIR`。用户要在 Overleaf 上改的，打包上传前确认编译器设为 XeLaTeX。

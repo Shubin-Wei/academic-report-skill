@@ -24,6 +24,15 @@ description: 撰写和修改学术书面报告（中文或英文）：课程报�
 
 脚本（`<skill-dir>/scripts/`）：`build_docx.py`（`report.md` + `report.toml` → docx）、`audit_report.py`（语体、数字堆砌、标题标点、引用对账、图表提及，汇总摘要字数与关键词数；读 .md/.docx/.tex）、`check_pdf.py`（docx 经 LibreOffice 刷新目录后转 PDF，逐页查空白、单图占页、段中插图、图与图题分页、回退字体，出缩略图）、`verify_refs.py`（文献表逐条对 Crossref）、`pdf_tools.py`（文献 PDF 翻页、300 dpi 截图）。LaTeX 模板在 `assets/latex/zh/`（`main.tex` 分章、`article.tex` 不分章，共用 `reportstyle.sty`），Word 起步文件在 `assets/docx/`。用户有自己的模板时用用户的。
 
+## 交付范围
+
+**默认只向用户目录输出成品文件**：
+- Word：`.docx`；用户要 PDF 时加 `.pdf`（最好由用户在 Word 里导出）。
+- LaTeX：能编译的源文件（入口 `.tex`、`reportstyle.sty` 或学校、期刊的模板文件、`chapters/`、`refs.bib`、正文用到的图）和 `.pdf`；`.aux`、`.log`、`.bbl` 等编译中间文件用 `latexmk -c` 清掉，没用到的入口文件和图删掉。
+- 期刊稿件另加期刊要求单独上传的图件。
+
+其余一律放工作目录 `$WORKDIR`（系统临时目录下的 `academic-report/<短名>/`）：规范摘录、大纲、出处核对、说明、Word 的 `report.md` 和 `report.toml`、出图与截图脚本、渲染预览、旧版备份。规范摘录、大纲、审计结果、待补事项在对话中给用户看、请用户确认；**用户明确要求时**才把这些文档、脚本或中间图导出到用户目录。`$WORKDIR` 在整个修改周期内保留（改版要用），用户确认不再修改后删除。交付前核对用户目录只新增或更新了成品文件。
+
 ## 文体分流
 
 | 文体 | 确认点 | 交付 | 特点 |
@@ -48,7 +57,7 @@ description: 撰写和修改学术书面报告（中文或英文）：课程报�
 
 期刊稿件第一轮就问目标期刊、Guide for Authors 和官方模板（`intake.md`“期刊稿件”），格式问清前不动笔。学位论文和按学校规范写的报告，逐项读规范（`intake.md` 第二轮的清单）。封面、扉页、声明、摘要、目录、致谢、附录等前置和后置部分逐项问用户要哪些（第三轮），用户没选的不做。
 
-问完把定下的事写进成果目录的 `规范摘录.md`（`templates.md` §1）：规范文件里的字号、行距、页边距、标题层级、图表与引用格式逐条摘出，后面排版和自检都以它为准。
+问完把定下的事写进 `$WORKDIR/规范摘录.md`（`templates.md` §1）并在对话中给用户确认：规范文件里的字号、行距、页边距、标题层级、图表与引用格式逐条摘出，后面排版和自检都以它为准。
 
 ### 2. 读资料
 - 文献读全文再引用其中的结论；只读过摘要的，只能引用摘要里的话，并在 `出处核对.md` 注明。找到原句才算数，数字记页码。
@@ -56,7 +65,7 @@ description: 撰写和修改学术书面报告（中文或英文）：课程报�
 - 自己算的数字记输入、公式和脚本；口径不同的数字只并列，不相减相除。
 
 ### 3. 大纲（确认点二）
-在成果目录写 `大纲.md`（`templates.md` §2，结构见 `structure.md`）：
+在 `$WORKDIR/大纲.md` 写大纲（`templates.md` §2，结构见 `structure.md`），在对话中给用户确认：
 - 先写这份报告回答的问题（一到三个）和每个问题的结论，再排章节；综述按问题组织，不按文献、案例或时间顺序罗列。
 - 每节写要回答什么、论点、证据（哪张图、哪篇文献、哪个数字）、预计篇幅；图表在大纲里就定下来源。
 - 只读章节标题串能看出论证主线；标题用名词性短语，不用问句和整句。
@@ -64,19 +73,19 @@ description: 撰写和修改学术书面报告（中文或英文）：课程报�
 
 ### 4. 写作与生成
 - 正文按 `language.md`，引用按 `citations.md`，图表按 `figures-tables.md`。
-- Word：复制 `assets/docx/` 到成果目录，写 `report.md`、填 `report.toml`，运行 `build_docx.py`（`word.md`）。学校给了 Word 模板就在 `report.toml` 里设 `template`。
-- LaTeX：用户有学校或期刊模板就在其上写；否则复制 `assets/latex/zh/`，分章的用 `main.tex`（正文在 `chapters/`），不分章的短报告、实验报告、作业用 `article.tex`，`refs.bib` 放核实过的题录，`latexmk -xelatex`（`latex.md`）。
-- 目录名、脚本名、图片名用英文；说明类文档用用户的语言。
+- Word：复制 `assets/docx/` 到 `$WORKDIR`，写 `report.md`、填 `report.toml`（`output` 指向用户目录里的成品 `.docx`），运行 `build_docx.py`（`word.md`）。学校给了 Word 模板就在 `report.toml` 里设 `template`。
+- LaTeX：源文件就是成品，直接放用户目录。用户有学校或期刊模板就在其上写；否则复制 `assets/latex/zh/`，分章的用 `main.tex`（正文在 `chapters/`），不分章的短报告、实验报告、作业用 `article.tex`，`refs.bib` 放核实过的题录，`latexmk -xelatex`（`latex.md`）。
+- 目录名、脚本名、图片名用英文；说明类文档用用户的语言（放 `$WORKDIR`）。
 
 ### 5. 自检（必做）
-1. `python <skill-dir>/scripts/audit_report.py <report.md | report.docx | main.tex>`：修到 **0 FAIL**；WARN 逐条看上下文，能改的改掉，保留的在 `说明.md` 写理由。
-2. `python <skill-dir>/scripts/check_pdf.py <report.docx | main.pdf> --sheet`：修到 0 FAIL，再看缩略图和关键页全图（`--pages`）：图是否在段落之间、有无大片空白和单图占页、表格与公式是否越界、页眉页码是否正确。改正文后重跑。
+1. `python <skill-dir>/scripts/audit_report.py <report.md | report.docx | main.tex>`：修到 **0 FAIL**；WARN 逐条看上下文，能改的改掉，保留的在交稿时说明理由。
+2. `python <skill-dir>/scripts/check_pdf.py <report.docx | main.pdf> --sheet --out $WORKDIR`（渲染的 PDF 和缩略图都写进 `$WORKDIR`）：修到 0 FAIL，再看缩略图和关键页全图（`--pages`）：图是否在段落之间、有无大片空白和单图占页、表格与公式是否越界、页眉页码是否正确。改正文后重跑。
 3. 文献表与 `出处核对.md` 对齐：正文每一句事实都能在核对表里找到原句。
 4. 换一双眼睛（`templates.md` §5）：一个只看渲染 PDF 挑逻辑和版式，一个对照文献核查过度推断；没有子 agent 就自己按同样的问题读一遍。
 
 ### 6. 交稿与修改（确认点三）
-交稿时附交付清单（`templates.md` §6），并说明：Word 版在 Word 里打开后右键目录“更新域”，确认字体齐全后另存 PDF。之后每轮：
-- 改版前把上一版复制到 `backup/vN/`，`说明.md` 记录改了什么；
+交稿时在对话中按交稿清单（`templates.md` §6）汇报，列出交付的文件，并说明：Word 版在 Word 里打开后右键目录“更新域”，确认字体齐全后另存 PDF。之后每轮：
+- 改版前把上一版复制到 `$WORKDIR/backup/vN/`，在对话中说明改了什么；用户目录只保留最新成品；
 - 只改用户点名的地方，不擅改用户原句；
 - 他人（导师、同学、其他 AI）的审阅意见逐条核对原文和资料，分“属实 / 可选 / 不同意”汇报，用户同意后再改；
 - 每轮仍先问结构是否有变，再磨格式。
@@ -95,7 +104,7 @@ description: 撰写和修改学术书面报告（中文或英文）：课程报�
 7. **图表题与版面**：图名后直接跟出处（改过的写“据……修改”），不另起“资料来源”行；表题在上、图题在下；三线表；图只放在段落之间，图与图题、表题与表格不分页，不单图占页，章末以外不留大片空白。
 8. **数字、单位、术语一致**：同一量全篇同一符号、单位和有效位数；数值与单位间空一格（% 和 ° 除外）；术语首次出现给全称。
 9. **地图规范**：自绘全国或大区域图不画国界、省界和南海小图，只画海岸线与地形或构造底图（用户自有图件或审图号底图除外）。
-10. **交付可复现**：生成脚本、图的脚本和截图坐标留在成果目录；改版另存，不覆盖用户手改过的文件。
+10. **只交成品**：用户目录只放成品文件（见“交付范围”），脚本、截图坐标、中间文档留在 `$WORKDIR`，用户要时再导出；不覆盖用户手改过的文件。
 
 ## 环境
 

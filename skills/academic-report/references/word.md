@@ -5,11 +5,13 @@
 ## 1. 流程
 
 ```bash
-cp -r <skill-dir>/assets/docx/ <成果目录>/          # report.toml + report.md 起步文件
-cd <成果目录>
+WORKDIR=${TMPDIR:-/tmp}/academic-report/<短名>        # 工作目录，不在用户目录
+cp -r <skill-dir>/assets/docx/ $WORKDIR/               # report.toml + report.md 起步文件
+cd $WORKDIR                                            # report.toml 里 output 写用户目录的成品路径
 python <skill-dir>/scripts/build_docx.py report.toml   # → report.docx
 python <skill-dir>/scripts/audit_report.py report.md   # 语言、引用、图表（也可审 report.docx）
-python <skill-dir>/scripts/check_pdf.py report.docx --sheet   # → report.pdf + report_preview/
+python <skill-dir>/scripts/check_pdf.py <用户目录>/report.docx --sheet --out $WORKDIR   # PDF 和缩略图进 $WORKDIR
+# 用户要 PDF 时：--pdf <用户目录>/report.pdf（Word 里导出的更准）
 ```
 
 `check_pdf.py` 用 LibreOffice 打开 docx、刷新目录和域、导出 PDF，再逐页检查。LibreOffice 的中文排版与 Word 略有出入（换行位置、个别字距），最终以用户在 Word 里打开的效果为准。

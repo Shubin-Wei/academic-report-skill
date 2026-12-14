@@ -2,29 +2,59 @@
 
 ## 1. 选模板
 
-| 情况 | 用什么 |
-|---|---|
-| 学校有官方或公认的 LaTeX 模板（如各校 thesis 模板） | 用学校模板，本技能只管内容、引用和自检 |
-| 期刊稿件 | 期刊官方类文件（elsarticle、AGU、IEEEtran 等），按其示例文件写 |
-| 中文课程报告、作业，或学位论文无官方模板 | `assets/latex/zh/`（ctexbook + reportstyle.sty） |
+先问用户手上有没有模板（学校、课程、期刊、课题组以前的稿件），有就用，没有再按文体选。不同文体的 LaTeX 模板差别主要在文档类和前置部分，内容写法见 `structure.md`。
+
+| 文体 | 用什么 | 说明 |
+|---|---|---|
+| 学位论文，学校有官方或学生会维护的模板 | 学校模板（多为自定义 `.cls`，学位类型、语言、字体用类选项选） | 本技能只管内容、引用和自检；模板的版式不改 |
+| 学位论文，学校没有模板；长篇课程报告、综述（分章） | `assets/latex/zh/main.tex`（ctexbook + reportstyle） | 封面、摘要、目录、按章编号、左题目右章名页眉 |
+| 短篇课程报告、实验报告、作业、读书报告（不分章） | `assets/latex/zh/article.tex`（ctexart + reportstyle） | 节为最高一级，图表公式全文连续编号；首页表头信息或整页封面按用户选 |
+| 开题报告、项目申请书 | 学校或基金给的表格模板优先；没有就用 `article.tex` 按 `structure.md` 的开题骨架写 | 很多学校的开题报告是固定表格，内容填进表格栏目 |
+| 期刊稿件 | 期刊官方类文件和示例文件，用投稿版选项（下表） | 不用 reportstyle；引用样式用期刊给的 `.bst` 或 biblatex 样式 |
+| 英文报告、作业 | 标准 `article`/`report` 类（或 KOMA-Script 的 `scrartcl`/`scrreprt`）加常用宏包 | reportstyle 面向中文；英文的格式要求照课程或学校 |
+
+常见期刊类的投稿版选项（以期刊示例文件为准）：
+
+| 类 | 投稿时 | 说明 |
+|---|---|---|
+| `elsarticle`（Elsevier） | `\documentclass[review,12pt,authoryear]{elsarticle}` | `review` 加大行距；`authoryear` 或 `number` 选引用方式；`doubleblind` 隐去作者 |
+| `IEEEtran`（IEEE） | `[journal]` 或 `[conference]`；审稿版 `peerreview` 或 `draftclsnofoot` | `draftcls`/`draftclsnofoot` 为双倍行距 |
+| `revtex4-2`（APS、AIP） | `preprint`（单栏双倍行距）/ `reprint`（双栏近似刊印版） | |
+| `acmart`（ACM） | `[manuscript,review]`，双盲加 `anonymous` | 会议用 `sigconf` |
+| `sn-jnl`（Springer Nature） | 类选项选参考文献样式，如 `sn-mathphys`、`sn-apa` | |
+
+其他期刊（AGU、Copernicus、MDPI 等）照官方模板压缩包里的示例文件和说明写，投稿版的行号、双倍行距多由类选项控制。
 
 ## 2. 用 assets/latex/zh
 
 ```
-main.tex            元数据（题目、封面字段）和章节顺序
-reportstyle.sty     全部版式：字体、字号、页眉页脚、图表题、三线表、目录、代码框、封面与摘要环境
-chapters/*.tex      正文，每章一个文件
+main.tex            分章的报告、学位论文（ctexbook）：元数据、前置部分和章节顺序
+article.tex         不分章的短报告、实验报告、作业（ctexart）
+reportstyle.sty     两者共用的版式：字体、字号、页眉页脚、图表题、三线表、目录、代码框、封面、摘要、作业环境
+chapters/*.tex      main.tex 的正文，每章一个文件
 refs.bib            核实过的题录
 figures/            图
 ```
 
-复制整个目录到成果目录，编译：
+复制整个目录到成果目录，只留用得上的入口文件，编译：
 
 ```bash
-latexmk -xelatex main.tex          # 或 xelatex → bibtex → xelatex → xelatex
+latexmk -xelatex main.tex          # 或 article.tex；也可 xelatex → bibtex → xelatex → xelatex
 python <skill-dir>/scripts/audit_report.py main.tex
 python <skill-dir>/scripts/check_pdf.py main.pdf --sheet --first 4   # 从正文第一页查起
 ```
+
+前置部分只放用户在问卷里选了的：
+
+| 需要 | 写法 |
+|---|---|
+| 整页封面 | `\makecover`（字段写在 `\coverfields`） |
+| 学校发的 Word 封面 | 用户填好导出 PDF，`\includecoverpdf{cover.pdf}`（需 pdfpages） |
+| 首页表头信息（作业、实验报告常用） | `\renewcommand\headerline{姓名：…\quad 学号：…}` 后 `\makeheaderblock` |
+| 扉页、声明 | `\makeinnertitle`、`declaration` 环境（见下） |
+| 中英文摘要 | `abstractzh`、`abstracten` 环境；ctexbook 下各占一页，ctexart 下接在表头之后 |
+
+作业用 `problem` 和 `solution` 环境，题号自动编排，“题”“解”的字样可改 `\problemname`、`\solutionname`。
 
 `\usepackage[选项]{reportstyle}` 的选项：
 
@@ -33,7 +63,8 @@ python <skill-dir>/scripts/check_pdf.py main.pdf --sheet --first 4   # 从正文
 | `authoryear`（默认） | GB/T 7714—2015 著者—出版年制，`\citep{key}` →（Oke, 1982），`\citet{key}` → Oke（1982） |
 | `numeric` | GB/T 7714—2015 顺序编码制，上标 [1] |
 | `gb2025` | 改用 GB/T 7714—2025 样式 |
-| `nochapterpage` | 各章不另起一页（作业、短报告） |
+| `nochapterpage` | 各章不另起一页（ctexbook） |
+| `bysection` | 图表公式按节编号 2.1（ctexart；默认全文连续） |
 | `titleheader` | 页眉只放题目（默认正文页眉左题目右章名） |
 | `Roman` | 前置部分页码用大写罗马数字 I、II（默认 i、ii） |
 | `appendixnodot` | 附录图表公式编号为 A1（默认 A.1） |
@@ -77,6 +108,7 @@ python <skill-dir>/scripts/check_pdf.py main.pdf --sheet --first 4   # 从正文
 - 中文文献加 `language = {zh}`，作者写全名，著者—出版年制按拼音排序时需要时加 `key = {pinyin}`。
 - 专有名词、缩写在题名里用花括号保护大小写：`title = {... of {Taipei} city parks}`。
 - 不用 `\nocite{*}`，文献表只列正文引用过的（审计 C1）。
+- 模板默认用 BibTeX + gbt7714 宏包。学校或期刊模板用 biblatex 的（如 `\usepackage[style=gb7714-2015]{biblatex}`，2025 版为 `gb7714-2025`，编译用 biber），照模板用，不换回 BibTeX；`audit_report.py` 两种 `.bbl` 都能读。
 - 编译日志里的 `Citation ... undefined`、`Reference ... undefined` 要清零（`audit_report.py main.tex` 会读 `main.log` 报出）。
 
 ## 5. 版面

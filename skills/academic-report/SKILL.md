@@ -1,6 +1,6 @@
 ---
 name: academic-report
-description: 撰写和修改学术书面报告（中文或英文）：课程报告、文献综述、实验与作业报告、本科与硕士学位论文、期刊投稿稿件。开工先问清载体（LaTeX 或 Word）、学校或期刊规范、封面扉页等前置部分、引用格式和语言要求（期刊稿件先问目标期刊、投稿要求和格式模板），再定大纲，先定结构再改格式；章节按问题组织，语言学术严谨、不防御、不带 AI 味，正文以文字讲规律、数字少而关键，图用文献经典原图或自有数据图并注出处，引用与文献表一一对应、题录逐条核实；Word 用 python-docx 生成（原生公式、三线表、分节页眉页码、扉页与声明），LaTeX 用 ctex + gbt7714 模板，并用审计、渲染脚本逐页自检。用户要写报告、论文、综述、作业，或检查、润色、排版已有报告时使用。汇报 PPT 不适用。
+description: 撰写和修改学术书面报告（中文或英文）：课程报告、文献综述、实验报告、作业、课程设计与项目报告、开题报告、读书报告、实习报告、本科与硕士学位论文、期刊投稿稿件。开工先问清载体（LaTeX 或 Word）、学校或期刊规范、封面扉页等前置部分、引用格式和语言要求（期刊稿件先问目标期刊、投稿要求和格式模板），再定大纲，先定结构再改格式；章节按问题组织，语言学术严谨、不防御、不带 AI 味，正文以文字讲规律、数字少而关键，图用文献经典原图或自有数据图并注出处，引用与文献表一一对应、题录逐条核实；Word 用 python-docx 生成（原生公式、三线表、分节页眉页码、扉页与声明），LaTeX 优先用用户的学校或期刊模板，没有时用 ctex + gbt7714 模板（分章与不分章两种），并用审计、渲染脚本逐页自检。用户要写报告、论文、综述、作业，或检查、润色、排版已有报告时使用。汇报 PPT 不适用。
 ---
 
 # 学术书面报告
@@ -19,16 +19,17 @@ description: 撰写和修改学术书面报告（中文或英文）：课程报�
 | `references/citations.md` | 引文献、写图题来源、排参考文献表、核对题录时 |
 | `references/figures-tables.md` | 选图、截图、自绘图、写图题表题、排三线表和公式、处理图的位置时 |
 | `references/word.md` | 交 Word 时：`report.md` 写法、`report.toml` 字段、学校模板、Word 里的收尾操作 |
-| `references/latex.md` | 交 LaTeX 时：模板选项、编译、参考文献库、浮动体与版面 |
+| `references/latex.md` | 交 LaTeX 时：按文体选模板（学校模板、期刊类、分章或不分章）、选项、编译、参考文献库、浮动体与版面 |
 | `references/templates.md` | 大纲、规范摘录、出处核对、说明、审阅提示词、交稿清单 |
 
-脚本（`<skill-dir>/scripts/`）：`build_docx.py`（`report.md` + `report.toml` → docx）、`audit_report.py`（语体、数字堆砌、标题标点、引用对账、图表提及，汇总摘要字数与关键词数；读 .md/.docx/.tex）、`check_pdf.py`（docx 经 LibreOffice 刷新目录后转 PDF，逐页查空白、单图占页、段中插图、图与图题分页、回退字体，出缩略图）、`verify_refs.py`（文献表逐条对 Crossref）、`pdf_tools.py`（文献 PDF 翻页、300 dpi 截图）。LaTeX 模板在 `assets/latex/zh/`，Word 起步文件在 `assets/docx/`。
+脚本（`<skill-dir>/scripts/`）：`build_docx.py`（`report.md` + `report.toml` → docx）、`audit_report.py`（语体、数字堆砌、标题标点、引用对账、图表提及，汇总摘要字数与关键词数；读 .md/.docx/.tex）、`check_pdf.py`（docx 经 LibreOffice 刷新目录后转 PDF，逐页查空白、单图占页、段中插图、图与图题分页、回退字体，出缩略图）、`verify_refs.py`（文献表逐条对 Crossref）、`pdf_tools.py`（文献 PDF 翻页、300 dpi 截图）。LaTeX 模板在 `assets/latex/zh/`（`main.tex` 分章、`article.tex` 不分章，共用 `reportstyle.sty`），Word 起步文件在 `assets/docx/`。用户有自己的模板时用用户的。
 
 ## 文体分流
 
 | 文体 | 确认点 | 交付 | 特点 |
 |---|---|---|---|
 | **作业 / 实验报告** | 一次（开工前确认要求与结构） | 文档 + PDF | 按题目要求逐项作答；代码与原始结果进附录；图表少而准 |
+| **课程设计 / 开题报告 / 读书报告 / 实习报告** | 两处（问卷、大纲） | 文档 + PDF | 按 `structure.md` 对应骨架或学校表格栏目写；开题报告写计划不写结果 |
 | **课程报告 / 文献综述** | 三处（问卷、大纲、初稿） | 文档 + PDF + 出处核对 + 说明 | 按问题组织而非按文献或案例罗列；案例只作证据 |
 | **学位论文** | 三处，大纲多轮 | 全套 + 规范逐项核对表 | 学校规范逐条落实；研究问题、章节、结论一一对应 |
 | **期刊稿件** | 三处（问卷先问目标期刊、格式要求和模板） | 投稿格式文档 + 图单独文件 + Highlights 等 | 格式以目标期刊为准，不套报告默认值；常先写中文稿，定稿后再译英文 |
@@ -64,7 +65,7 @@ description: 撰写和修改学术书面报告（中文或英文）：课程报�
 ### 4. 写作与生成
 - 正文按 `language.md`，引用按 `citations.md`，图表按 `figures-tables.md`。
 - Word：复制 `assets/docx/` 到成果目录，写 `report.md`、填 `report.toml`，运行 `build_docx.py`（`word.md`）。学校给了 Word 模板就在 `report.toml` 里设 `template`。
-- LaTeX：复制 `assets/latex/zh/`，在 `main.tex` 填元数据、`chapters/` 写正文、`refs.bib` 放核实过的题录，`latexmk -xelatex`（`latex.md`）。
+- LaTeX：用户有学校或期刊模板就在其上写；否则复制 `assets/latex/zh/`，分章的用 `main.tex`（正文在 `chapters/`），不分章的短报告、实验报告、作业用 `article.tex`，`refs.bib` 放核实过的题录，`latexmk -xelatex`（`latex.md`）。
 - 目录名、脚本名、图片名用英文；说明类文档用用户的语言。
 
 ### 5. 自检（必做）

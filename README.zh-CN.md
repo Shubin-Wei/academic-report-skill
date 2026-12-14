@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-学术书面报告的 agent 技能：课程报告、文献综述、实验与作业报告、本科与硕士学位论文、期刊投稿稿件，中文或英文。采用开放的 [Agent Skills](https://agentskills.io) 格式，Claude Code、Codex、Antigravity（agy）、Gemini CLI、Cursor、GitHub Copilot、OpenCode 等读取 `SKILL.md` 的 agent 都能用。
+学术书面报告的 agent 技能：课程报告、文献综述、实验报告、作业、课程设计与项目报告、开题报告、读书报告、实习报告、本科与硕士学位论文、期刊投稿稿件，中文或英文。采用开放的 [Agent Skills](https://agentskills.io) 格式，Claude Code、Codex、Antigravity（agy）、Gemini CLI、Cursor、GitHub Copilot、OpenCode 等读取 `SKILL.md` 的 agent 都能用。
 
 ![academic-report 生成的示例报告](assets/preview.png)
 
@@ -16,7 +16,8 @@
 - **出处可查**：借来的每条事实都对应原文摘句；正文引用与文献表一一对应；题录逐条对 Crossref 核实；转引注明。
 - **图要有论证作用**：原理图用文献经典原图 300 dpi 截取并在图题注出处（改动过写“据……修改”），结果图按本领域期刊常见画法自绘；三线表、编号公式；图只放在段落之间。
 - **Word 不用手调格式**：`report.md` + `report.toml` → `.docx`，含封面、罗马与阿拉伯分节页码、“左题目右章名”页眉、Word 原生公式、三线表、交叉引用、目录域，扉页与原创性声明，各级标题字体、缩进和段前段后可配，支持学校 `.dotx` 模板，以及期刊稿件模式（双倍行距、连续行号、图题集中在文末）。
-- **LaTeX 模板**：ctexbook + `reportstyle.sty`，常见中文学位论文版式，gbt7714 引用。
+- **LaTeX 模板**：用户有学校、课程或期刊模板就用用户的（附常见期刊类的投稿版选项）；没有时用共用 `reportstyle.sty` 的两个入口——`main.tex`（ctexbook，分章的报告和学位论文）和 `article.tex`（ctexart，不分章的短报告、实验报告、作业，含首页表头信息和题解环境），gbt7714 引用，也能读 biblatex。
+- **各文体骨架**：课程报告与综述、学位论文、实验报告、作业、课程设计、开题报告、读书报告、实习报告、期刊稿件各有一套章节骨架。
 - **自检**：审计语体、数字堆砌、标题标点、引用和图表提及，汇总摘要字数和关键词数（读 `.md`、`.docx`、`.tex`）；检查渲染后的 PDF（页底空白、单图占页、图插在段落中间、图与图题分页、回退字体）并出缩略图。
 
 ## 安装
@@ -106,7 +107,7 @@ skills/academic-report/
                            check_pdf.py（+ lo_export.py）、verify_refs.py、pdf_tools.py
   assets/
     docx/                  report.toml、report.md 起步文件
-    latex/zh/              main.tex、reportstyle.sty、chapters/、refs.bib
+    latex/zh/              main.tex（分章）、article.tex（不分章）、reportstyle.sty、chapters/、refs.bib
 examples/                  同一份报告的 Word 版与 LaTeX 版（模拟数据，文献真实并已核实）
 tests/                     python -m pytest tests
 .claude-plugin/            Claude Code 插件清单
@@ -121,7 +122,10 @@ tests/                     python -m pytest tests
 [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh) 与 [blader/humanizer](https://github.com/blader/humanizer)（AI 写作痕迹），
 [lmcggg/graduate-thesis-polish-and-write-skill](https://github.com/lmcggg/graduate-thesis-polish-and-write-skill)（照范例论文写），
 [dvdsosa/scientific-writing-skills](https://github.com/dvdsosa/scientific-writing-skills)，
-[zepinglee/gbt7714-bibtex-style](https://github.com/zepinglee/gbt7714-bibtex-style)（GB/T 7714 BibTeX 样式，LaTeX 模板使用）。
+[zepinglee/gbt7714-bibtex-style](https://github.com/zepinglee/gbt7714-bibtex-style)（GB/T 7714 BibTeX 样式，LaTeX 模板使用），
+[laocao521/zh-course-paper-skill](https://github.com/laocao521/zh-course-paper-skill)（中文课程论文技能、封面开关）、
+[CCandle/CarlosTexArt](https://github.com/CCandle/CarlosTexArt)（ctexart 轻量报告模板、PDF 封面插入），
+以及 [Overleaf 模板库](https://www.overleaf.com/latex/templates)中的实验报告、作业、学位论文和期刊模板（各文体骨架与期刊投稿选项）。
 
 ## 许可
 

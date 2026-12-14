@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-An agent skill for academic written reports: course reports, literature reviews, lab and homework reports, bachelor's and master's theses, and journal manuscripts, in Chinese or English. It follows the open [Agent Skills](https://agentskills.io) format and works with Claude Code, Codex, Antigravity (agy), Gemini CLI, Cursor, GitHub Copilot, OpenCode and other agents that read `SKILL.md`.
+An agent skill for academic written reports: course reports, literature reviews, lab reports, homework, course design and project reports, research proposals, reading and internship reports, bachelor's and master's theses, and journal manuscripts, in Chinese or English. It follows the open [Agent Skills](https://agentskills.io) format and works with Claude Code, Codex, Antigravity (agy), Gemini CLI, Cursor, GitHub Copilot, OpenCode and other agents that read `SKILL.md`.
 
 ![Example report built with academic-report](assets/preview.png)
 
@@ -16,7 +16,8 @@ It runs the whole process, not only the typesetting:
 - **Sources you can check**: every borrowed fact is traced to a quoted sentence; in-text citations and the reference list match one to one; reference entries are checked against Crossref; secondary citations are marked.
 - **Figures that argue**: classic figures cut from the original papers at 300 dpi with their source in the caption ("modified from …" when changed), own figures drawn the way the field's journals draw them, three-line tables, numbered equations, figures only between paragraphs.
 - **Word without hand formatting**: `report.md` + `report.toml` → `.docx` with cover, Roman and Arabic page numbering, "title | chapter" running headers, native Word equations, three-line tables, cross-references, a table of contents field, a title page and declaration, configurable heading fonts, indents and spacing, school `.dotx` templates, and a journal-manuscript mode (double spacing, line numbers, figure captions at the end).
-- **LaTeX template**: ctexbook + `reportstyle.sty` with the common Chinese thesis layout and gbt7714 citations.
+- **LaTeX templates**: the user's school, course or journal template when there is one (with the submission options of common journal classes); otherwise two entry files sharing `reportstyle.sty` — `main.tex` (ctexbook, reports and theses with chapters) and `article.tex` (ctexart, short reports, lab reports and homework, with a header block and problem/solution environments) — with gbt7714 citations; biblatex output is read too.
+- **Skeletons per document type**: course reports and reviews, theses, lab reports, homework, course design, research proposals, reading reports, internship reports and journal manuscripts.
 - **Checks**: an audit of wording, paragraphs crowded with numbers, heading punctuation, citations and figure/table mentions, with the abstract length and keyword count (reads `.md`, `.docx` and `.tex`), and a page check of the rendered PDF (blank space, a figure alone on a page, a float inside a paragraph, a caption on a different page from its float, fallback fonts) with contact sheets.
 
 ## Install
@@ -113,7 +114,7 @@ skills/academic-report/
                            (+ lo_export.py), verify_refs.py, pdf_tools.py
   assets/
     docx/                  starter report.toml and report.md
-    latex/zh/              main.tex, reportstyle.sty, chapters/, refs.bib
+    latex/zh/              main.tex (chapters), article.tex (no chapters), reportstyle.sty, chapters/, refs.bib
 examples/                  one report built both ways (simulated data, real references)
 tests/                     python -m pytest tests
 .claude-plugin/            Claude Code plugin manifest
@@ -128,7 +129,10 @@ The skill draws on these open-source projects, adapted from experience with real
 [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh) and [blader/humanizer](https://github.com/blader/humanizer) (AI-style patterns),
 [lmcggg/graduate-thesis-polish-and-write-skill](https://github.com/lmcggg/graduate-thesis-polish-and-write-skill) (following a sample thesis),
 [dvdsosa/scientific-writing-skills](https://github.com/dvdsosa/scientific-writing-skills),
-[zepinglee/gbt7714-bibtex-style](https://github.com/zepinglee/gbt7714-bibtex-style) (GB/T 7714 BibTeX styles, used by the LaTeX template).
+[zepinglee/gbt7714-bibtex-style](https://github.com/zepinglee/gbt7714-bibtex-style) (GB/T 7714 BibTeX styles, used by the LaTeX template),
+[laocao521/zh-course-paper-skill](https://github.com/laocao521/zh-course-paper-skill) (Chinese course-paper skill, cover toggle),
+[CCandle/CarlosTexArt](https://github.com/CCandle/CarlosTexArt) (light ctexart report template, PDF cover),
+and the lab report, homework, thesis and journal templates in the [Overleaf gallery](https://www.overleaf.com/latex/templates) (document skeletons and journal submission options).
 
 ## License
 

@@ -19,7 +19,7 @@ It does more than generate slides. It runs the whole process:
 - **Sources and citations**: every statement on screen and in the script is traced to a quoted sentence in its source; author–year citations on the slide, "Modified from …" for changed figures, a reference list in GB/T 7714—2015 or APA 7, and an automatic check that citations and the reference list match.
 - **Rehearse from a script, speak from cues**: a full script in the notes of each slide for rehearsal and timing, and a cue sheet (time, headline, opening line per slide) to speak from.
 - **No AI-template look**: layout follows the content; no big-number tiles, accent-bar cards, icons and emoji, gradients and glow, mood pictures or fake charts; no "Label: one long sentence" bullet rows or buzzwords; varied density and one focus per slide.
-- **Building blocks for research talks**: figure groups with (a)(b) panels, flowcharts with the data and parameters of each step, spotlight and partial-dim slides, question slides, section dividers for long talks, three-line tables with a highlighted row, formulas in a LaTeX-like STIX font. A compact accent top banner with section names frames a white evidence canvas (a banner-free layout is available, and institution templates are respected).
+- **Building blocks for research talks**: side-by-side figure comparisons (titled directly by condition/period rather than journal-style `(a)(b)` letters), flowcharts with the data and parameters of each step, spotlight and partial-dim slides, question slides, section dividers for long talks, three-line tables with a highlighted row, formulas in a LaTeX-like STIX font. A compact accent top banner with section names frames a white evidence canvas (a banner-free layout is available, and institution templates are respected).
 - **Checks**: an audit script for font sizes, word counts, overflow, overlap, stretched images, missing notes, headlines, citations, bold lines competing with the headline and the AI look; a render script for contact sheets, full-size pages and font fallback.
 
 ## Install
@@ -86,7 +86,7 @@ Tell the agent what you need; it calls the skill from its description:
 
 You can also call it by name: `/academic-ppt` in Claude Code, `$academic-ppt` in Codex.
 
-The skill first asks about the occasion, length, questions to answer and template, writes an outline for you to confirm, and then produces `talk.pptx`, the script, the cue sheet, the source check and a notes file. The skill's own documents are in Chinese; agents read them fine, and the slides and script follow the language of your talk.
+The skill asks first whenever key details are uncertain (occasion, length, presenter info, scope, template, or output filename), confirms the outline in chat, and outputs **only the `.pptx` file** (with full speaker notes embedded inside; intermediate crops, build scripts and previews stay in a temporary directory and are cleaned up). Extra files such as `讲稿.md`, `提示词.md` or source-check tables are exported only when you ask for them. The skill's own documents are in Chinese; agents read them fine, and the slides and script follow the language of your talk.
 
 The scripts also work on their own:
 
@@ -94,6 +94,7 @@ The scripts also work on their own:
 S=skills/academic-ppt/scripts
 python $S/audit_deck.py talk.pptx              # audit
 python $S/render_preview.py talk.pptx           # contact sheet; --full for every page
+python $S/export_notes.py talk.pptx --check     # estimate duration without writing markdown files
 python $S/export_notes.py talk.pptx --cues      # export the script and the cue sheet, estimate the duration; --stamp adds times
 python $S/pdf_tools.py pages paper.pdf 3 6      # browse a paper's figures
 python $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png

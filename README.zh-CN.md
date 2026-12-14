@@ -6,7 +6,7 @@
 
 ![academic-ppt 示例页面预览](assets/preview-zh.png)
 
-*示例页面节选自 `examples/example_build.py`（模拟数据）：流程图配质控剖面、STIX 公式配参数示意、大图直标配 300 m 参考线、分图组配配对重采样置信区间。*
+*示例页面节选自 `examples/example_build.py`（模拟数据）：流程图配质控剖面、STIX 公式配参数示意、大图直标配 300 m 参考线、并列对照图配配对重采样置信区间。*
 
 它做的不只是“生成幻灯片”，而是一套完整的流程：
 
@@ -19,7 +19,7 @@
 - **逐句有出处、引用规范**：屏上文字和讲稿逐句对应原文摘句（`出处核对.md`），措辞不比原文更绝对；页脚按作者—年份引用，改过的图注明“据……修改”，参考文献表按 GB/T 7714—2015 或 APA 7 写，审计脚本核对屏上引用和参考文献表一一对应。
 - **讲稿排练，提示词上台**：备注里写完整讲稿，用来排练、估时和核对出处；另导出每页“到点时间、标题、开口第一句”的提示词，上台看提示词讲。
 - **不像 AI 模板**：版式从内容长出来；不用大数字贴片、细竖条加框、图标和 emoji、渐变发光、氛围配图、伪图表，不写“四字标签：一句整话”的对称排比和“赋能、闭环”式空话；全篇疏密有节奏，每页一个焦点。
-- **科研版式积木**：带 (a)(b) 的分图组、每步注明数据和参数的流程图、聚光灯与局部压淡页、核心问题页、长汇报用的章节过渡页、可高亮重点行的三线表、STIX 类 LaTeX 字体公式。紧凑主色眉标顶栏配纯白证据区（也可选无顶栏版式；套用学校模板时自动关闭顶栏避免冲突）。
+- **科研版式积木**：带直接短标题的并列对照图（不套用论文 `(a)(b)` 编号）、每步注明数据和参数的流程图、聚光灯与局部压淡页、核心问题页、长汇报用的章节过渡页、可高亮重点行的三线表、STIX 类 LaTeX 字体公式。紧凑主色眉标顶栏配纯白证据区（也可选无顶栏版式；套用学校模板时自动关闭顶栏避免冲突）。
 - **中英文汇报**：`configure(lang="en")` 切换英文字体和默认文字，讲稿按英文词数估算时长，审计按英文标准检查。
 - **自动自检**：审计脚本检查字号、字数、越界、重叠、溢出、拉伸、讲稿缺失、标题论断、引用格式、与标题抢焦点的粗体大字和 AI 味；渲染脚本出总览图和逐页大图，并检查回退字体。
 
@@ -87,7 +87,7 @@ pip install python-pptx Pillow PyMuPDF matplotlib numpy
 
 也可以点名调用：Claude Code 输入 `/academic-ppt`，Codex 输入 `$academic-ppt`。
 
-技能会先问清场合、时长、要回答的问题和模板，再写大纲给你确认，然后生成 `talk.pptx`、`讲稿.md`、`提示词.md`、`出处核对.md`、`说明.md`。
+技能遇到不确定信息会先向你确认（场合、时长、汇报人信息、内容范围、模板与输出文件名等），在对话中确认大纲后，**默认只输出最终 `.pptx` 文件**（完整讲稿已内置在每页备注里；截图、构建脚本和渲染预览都放在系统临时目录并在交付前清理）。只有你明确要求时，才会额外导出 `讲稿.md`、`提示词.md`、`出处核对.md` 等附带文档。
 
 脚本也可以单独用：
 
@@ -95,7 +95,8 @@ pip install python-pptx Pillow PyMuPDF matplotlib numpy
 S=skills/academic-ppt/scripts
 python $S/audit_deck.py talk.pptx              # 审计
 python $S/render_preview.py talk.pptx           # 总览拼图；--full 出逐页大图
-python $S/export_notes.py talk.pptx --cues      # 导出讲稿和提示词、估算时长；--stamp 写入到点时间
+python $S/export_notes.py talk.pptx --check     # 仅统计字数与估时，不生成任何额外文件
+python $S/export_notes.py talk.pptx --cues      # 按需导出讲稿和提示词、估算时长；--stamp 写入到点时间
 python $S/pdf_tools.py pages paper.pdf 3 6      # 翻看文献的图
 python $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png
 python examples/example_build.py demo           # 生成一场完整的示例汇报（模拟数据）；加 --lang en 生成英文示例

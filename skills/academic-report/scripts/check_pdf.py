@@ -20,13 +20,14 @@ Per page it reports the blank space left at the bottom of the text block and fla
         or section, naming the figure or table that did not fit when one opens the next page
   FAIL  a blank band of more than --gap cm inside the text of a page (outside figures)
   FAIL  a figure or table placed before the text first mentions it, or never mentioned
+  WARN  a figure or table two or more pages after its first mention
+  FAIL  a table running over from the previous page without 续表 / "Table n (continued)" at its top
+  FAIL  a keywords line (关键词, Keywords) indented, or on another page than its abstract heading
   WARN  fallback or non-embedded fonts (the fonts you asked for are not installed)
 Pages before --first (cover, declaration) are not checked.
 Exit code 1 when there is a FAIL.
 """
 import argparse
-import glob
-import os
 import re
 import shutil
 import subprocess
@@ -39,6 +40,7 @@ from pathlib import Path
 import numpy as np
 import pymupdf
 
+import lo_export
 from audit_report import MENTION, mentioned
 
 CM = 72 / 2.54
@@ -46,26 +48,15 @@ END = tuple("。．.！？!?：:；;）)”」") + ("……",)
 CAPTION = re.compile(r"^\s*(图|表|Fig\.?|Figure|Table)\s*[A-Z]?\d+([.\-]\d+)?")
 LEADER = re.compile(r"(?:\.\s?){3,}\s*\d+\s*$|[…·]{2,}\s*\d+\s*$")  # list of figures: dot leaders, page
 HEADFONT = re.compile(r"Bold|Hei|Black|Heavy|黑")
+CONTINUED = re.compile(r"^\s*(续表|接上页|（接上页）|接第|Table\s+[A-Z]?\d+.*\(continued|\(continued)", re.I)
+KEYWORDS = re.compile(r"^\s*(关键词|关键字|Key\s*words)\s*[：:]", re.I)
+ABSTRACT_HEAD = re.compile(r"^\s*(摘\s*要|中文摘要|英文摘要|ABSTRACT|Abstract)\s*$")
 FALLBACK = ("DejaVu", "Liberation", "Droid", "Noto", "OpenSymbol", "AR PL", "Nimbus", "FreeSerif", "WenQuanYi")
-
-
-def lo_python():
-    """A Python interpreter that can import uno (LibreOffice's own one first)."""
-    cands = glob.glob("/opt/libreoffice*/program/python") + glob.glob("/usr/lib/libreoffice/program/python") + \
-        ["/Applications/LibreOffice.app/Contents/Resources/python",
-         r"C:\Program Files\LibreOffice\program\python.exe"]
-    for c in cands + [shutil.which("python3") or ""]:
-        if c and os.path.exists(c) and subprocess.run([c, "-c", "import uno"], capture_output=True).returncode == 0:
-            return c
-    return None
 
 
 def to_pdf(docx, out):
     pdf = out / (docx.stem + ".pdf")
-    py = lo_python()
-    if py:
-        subprocess.run([py, str(Path(__file__).with_name("lo_export.py")), str(docx), str(pdf)], check=True)
-    else:
+    if not lo_export.run(docx, pdf):
         print("WARN  no Python with the LibreOffice uno module: the TOC in the preview is not refreshed")
         exe = shutil.which("soffice") or shutil.which("libreoffice")
         if not exe:
@@ -169,6 +160,38 @@ def float_order(doc, body, first):
         elif at > (pg, y):
             out.append(f"FAIL {name} (p{pg + 1}) comes before its first mention in the text (p{at[0] + 1}): "
                        "move it after the paragraph that first mentions it")
+        elif pg - at[0] >= 2:
+            out.append(f"WARN {name} (p{pg + 1}) is {pg - at[0]} pages after its first mention (p{at[0] + 1}): "
+                       "place it nearer, unless that mention is an overview of later figures")
+    return out
+
+
+def runs_over(page, bx, top):
+    """The page opens with a table running over from the previous page: a table rule just above its first text
+    line, below the running header (top), and no 续表 line."""
+    t = next((b for b in bx if b[3] == "txt"), None)
+    if t is None or CAPTION.match(t[4]) or CONTINUED.match(t[4]) or bx[0][3] == "img":
+        return False
+    return any(top + 4 < y <= t[0] + 1 and t[0] - y < CM for y in rules(page))
+
+
+def keywords(body, left, body_size):
+    """FAIL lines for keywords lines that are indented or not on their abstract's page."""
+    out, head = [], None
+    for i, bx in enumerate(body):
+        for b in bx:
+            if b[3] != "txt":
+                continue
+            if ABSTRACT_HEAD.match(b[4]) and (b[5] > body_size + 0.6 or b[6]):
+                head = i
+            elif KEYWORDS.match(b[4]):
+                if b[2] - left > 3:
+                    out.append(f"FAIL p{i + 1} keywords line indented {(b[2] - left) / CM:.1f} cm: start it at the "
+                               "left margin")
+                if head is not None and head != i:
+                    out.append(f"FAIL p{i + 1} keywords on another page than the abstract heading (p{head + 1}): "
+                               "shorten the abstract so that it and its keywords fit on one page")
+                head = None
     return out
 
 
@@ -176,7 +199,12 @@ def check(pdf, gap_cm, first):
     doc = pymupdf.open(pdf)
     pages = [boxes(p) for p in doc]
     is_furn = furniture(pages)
-    body = [[b for b in bx if not is_furn(b)] for bx in pages]
+    body, tops = [], []
+    for bx in pages:  # a header set as "title ⇥ chapter" gives two lines at one height: drop both
+        head = [b for b in bx if is_furn(b) and not re.fullmatch(r"[ivxlcdmIVXLCDM\d\s\-–]+", b[4])]
+        ys = {round(b[0]) for b in head}
+        body.append([b for b in bx if not is_furn(b) and not (b[3] == "txt" and round(b[0]) in ys)])
+        tops.append(max((b[1] for b in head if b[0] < 0.2 * doc[0].rect.height), default=0))
     chars = Counter()
     for bx in body:
         for b in bx:
@@ -218,6 +246,9 @@ def check(pdf, gap_cm, first):
         last = bx[-1]
         if last[3] == "txt" and re.match(r"\s*(表|Table)", last[4]) and CAPTION.match(last[4]) and nxt:
             flags.append(f"FAIL table caption {CAPTION.match(last[4])[0]} at the bottom of the page, table on the next")
+        if i > 0 and runs_over(doc[i], bx, tops[i]):
+            flags.append(f"FAIL a table runs over from p{i} without 续表 / \"Table n (continued)\" at its top: "
+                         "build_docx.py adds it with LibreOffice; in LaTeX use longtable with \\conttab in \\endhead")
         if gap > gap_cm and nxt and not heading(nxt):
             cause = next((CAPTION.match(b[4])[0] for b in nxt[:3] if b[3] == "txt" and CAPTION.match(b[4])), "")
             cause = f": {cause} at the top of p{i + 2} did not fit here" if cause and (nxt[0][3] == "img" or
@@ -236,9 +267,10 @@ def check(pdf, gap_cm, first):
         warns += sum(f.startswith("WARN") for f in flags)
         caps = " ".join(CAPTION.match(b[4])[0].replace(" ", "") for b in bx if b[3] == "txt" and CAPTION.match(b[4]))
         print(f"p{i + 1:>3}  gap {gap:4.1f} cm  {caps:<24} {'; '.join(flags)}")
-    for line in float_order(doc, body, first):
+    for line in float_order(doc, body, first) + keywords(body, left, body_size):
         print(line)
-        fails += 1
+        fails += line.startswith("FAIL")
+        warns += line.startswith("WARN")
     fonts = {(f[3].split("+")[-1], f[1]) for p in doc for f in p.get_fonts()}  # (name, file type)
     for name, ext in sorted(fonts):
         if ext == "n/a":
@@ -255,7 +287,7 @@ def previews(pdf, sheet, pages, out):
     doc = pymupdf.open(pdf)
     if pages:
         a, _, b = pages.partition("-")
-        for k in range(int(a), int(b or a) + 1):
+        for k in range(int(a), min(int(b or a), len(doc)) + 1):
             doc[k - 1].get_pixmap(dpi=110).save(out / f"page{k:03d}.png")
     if sheet:
         from PIL import Image

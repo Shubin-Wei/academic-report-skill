@@ -66,7 +66,7 @@ def read_docx(path):
     items += [("drawn", name, "") for tag, name in DRAWN_DOCX if tag in xml]
     for p in doc.paragraphs:
         t, style = p.text.strip(), p.style.name.lower()
-        if not t:
+        if not t or style.startswith("toc") or "TOC \\" in p._p.xml:  # the table of contents repeats headings
             continue
         if not refs:
             items += docx_marks(doc, p, where)

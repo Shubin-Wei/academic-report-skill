@@ -1,4 +1,5 @@
 """docx_ooxml.py: low-level OOXML helpers for build_docx.py (fonts, borders, fields, equations, saving)."""
+import copy
 import io
 import re
 import shutil
@@ -113,6 +114,31 @@ def field(par, code, placeholder=""):
 
 
 # ---------------------------------------------------------------- post-processing
+def cjk_punct_fonts(doc, cjk, chars="“”‘’…—·"):
+    """Chinese documents: set “ ” ‘ ’ … — · in the Chinese font wherever they are (body, tables, headers,
+    footers, fields). Word shares these characters with English and prints them in the run's Western font,
+    i.e. as narrow English quotes, unless they sit in a run of their own with a Chinese font."""
+    split = re.compile(f"([{chars}])")
+    roots = [doc.element.body] + [r.target_part.element for r in doc.part.rels.values()
+                                  if r.reltype.endswith(("/header", "/footer"))]
+    for root in roots:
+        for r in list(root.iter(qn("w:r"))):
+            kids = [k for k in r if k.tag != qn("w:rPr")]
+            if len(kids) != 1 or kids[0].tag != qn("w:t") or not split.search(kids[0].text or ""):
+                continue
+            for part in split.split(kids[0].text):
+                if not part:
+                    continue
+                new = copy.deepcopy(r)
+                t = new.find(qn("w:t"))
+                t.text = part
+                t.set(qn("xml:space"), "preserve")
+                if split.fullmatch(part):
+                    set_fonts(new, cjk, cjk)
+                r.addprevious(new)
+            r.getparent().remove(r)
+
+
 def finish(doc, out):
     """Save, ask Word to update fields on open, and drop the Courier / MS Mincho leftovers of python-docx's
     default template (Word reports them as restricted fonts when exporting PDF)."""

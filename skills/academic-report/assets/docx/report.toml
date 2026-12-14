@@ -14,7 +14,7 @@ chapter_new_page = true
 numbering = "chapter"       # chapter（图 1.1）| chapter-dash（图 1-1）| global（图 1）
 
 [citation]
-superscript_numeric = false # 顺序编码制时设为 true
+superscript_numeric = true  # 顺序编码制的 [1] 排成上标；只有目标期刊要求平排（如 IEEE）时设为 false
 
 # 封面、扉页、声明：只保留用户在开工问卷里选了的，字段和声明原文由用户或规范给（word.md §3）
 # [cover]

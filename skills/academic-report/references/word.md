@@ -84,7 +84,7 @@ toc1 = "黑体"         # 目录里章一级的字体（规范要求目录全用
 h3 = { font = "宋体", bold = true, indent = 2, space = 0.5 }
 
 [citation]
-superscript_numeric = false   # 顺序编码制时把正文的 [1] 排成上标
+superscript_numeric = true    # 顺序编码制的 [1] 排成上标（默认）；只有目标期刊要求平排（如 IEEE）时设为 false
 
 [cover]                       # 不要封面就删掉整节
 institution = "××大学"        # 或 logo = "figures/logo.png"、logo_width_cm = 8

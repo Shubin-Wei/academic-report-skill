@@ -32,7 +32,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
-from docx_ooxml import border, field, finish, omml, set_fonts
+from docx_ooxml import border, cjk_punct_fonts, field, finish, omml, set_fonts
 from report_md import INLINE, REF_HEADINGS, XREF, number, parse
 
 DEFAULTS = {
@@ -43,7 +43,7 @@ DEFAULTS = {
     "fonts": {"cjk": "宋体", "cjk_heading": "黑体", "latin": "Times New Roman", "mono": "Consolas",
               "body": 12, "h1": 16, "h2": 14, "h3": 12, "caption": 10.5, "header": 10.5,
               "references": 10.5, "cover_title": 22},
-    "citation": {"superscript_numeric": False},
+    "citation": {"superscript_numeric": True},
     # per-level overrides: font (CJK), bold, align (center | left), indent (characters), space (lines before/after)
     "headings": {"h1": {}, "h2": {}, "h3": {}},
 }
@@ -55,7 +55,6 @@ KIND_DEFAULTS = {"manuscript": {"line_spacing": 2.0, "numbering": "global", "hea
 LABELS = {"zh": {"fig": "图", "tab": "表", "eq": "式", "gap": "", "sep": "　", "toc": "目录"},
           "en": {"fig": "Fig.", "tab": "Table", "eq": "Eq.", "gap": " ", "sep": ". ", "toc": "Contents"}}
 HAN = re.compile(r"[\u4e00-\u9fff]")
-CJK_PUNCT = re.compile(r"([“”‘’…—·])")
 NUMCITE = re.compile(r"\[\d+(?:[,，\-–]\s?\d+)*\]")
 
 
@@ -212,17 +211,14 @@ class Builder:
                 pos = m.end()
         pieces.append((text[pos:], False))
         for piece, is_sup in pieces:
-            for part in CJK_PUNCT.split(piece) if self.lang == "zh" else [piece]:
-                if not part:
-                    continue
-                r = par.add_run(part)
-                if size:
-                    r.font.size = Pt(size)
-                if is_sup:
-                    r.font.superscript = True
-                if self.lang == "zh" and CJK_PUNCT.fullmatch(part):
-                    set_fonts(r._r, self.f["cjk"], self.f["cjk"])
-                out.append(r)
+            if not piece:
+                continue
+            r = par.add_run(piece)
+            if size:
+                r.font.size = Pt(size)
+            if is_sup:
+                r.font.superscript = True
+            out.append(r)
         return out
 
     def xref(self, m):
@@ -530,6 +526,8 @@ class Builder:
                 p = self.doc.add_paragraph()
                 p.paragraph_format.first_line_indent = Pt(0)
                 self.runs(p, cap)
+        if self.lang == "zh":
+            cjk_punct_fonts(self.doc, self.f["cjk"])
         return self.doc
 
 

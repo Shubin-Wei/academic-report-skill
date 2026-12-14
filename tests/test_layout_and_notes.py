@@ -186,6 +186,48 @@ class LayoutAndNotesTests(unittest.TestCase):
         self.assertNotEqual(bad_range.returncode, 0)
         self.assertIn("invalid page range", bad_range.stderr)
 
+    def test_default_save_and_export_check_leave_no_sidecar_files(self):
+        out_dir = self.dir / "clean_delivery"
+        out_pptx = out_dir / "talk.pptx"
+        prs = H.new_presentation()
+        H.title_slide(prs, ["单文件交付测试"], "汇报人：张三", "地球物理系", notes=self.notes)
+        saved = H.save(prs, str(out_pptx))
+        self.assertEqual(Path(saved), out_pptx)
+        self.assertEqual([p.name for p in out_dir.iterdir()], ["talk.pptx"])
+
+        timing = run("export_notes.py", out_pptx, "--check")
+        self.assertIn("正文", timing)
+        self.assertEqual([p.name for p in out_dir.iterdir()], ["talk.pptx"])
+
+        # Explicit opt-in track_hash=True still protects hand-edited decks
+        tracked = self.dir / "tracked.pptx"
+        H.save(prs, str(tracked), track_hash=True)
+        self.assertTrue((self.dir / "tracked.pptx.sha256").exists())
+        tracked.write_bytes(tracked.read_bytes() + b" ")
+        saved_v2 = H.save(prs, str(tracked), track_hash=True)
+        self.assertEqual(Path(saved_v2).name, "tracked_v2.pptx")
+
+    def test_figure_row_uses_titles_not_ab_letters_and_audit_flags_ab_labels(self):
+        prs = H.new_presentation()
+        s = H.content_slide(prs, "结果", "两次复测剖面并列对比", None, self.notes)
+        H.add_figure_row(s, [str(self.fig), str(self.fig)], 0.5, H.TOP, 12.3, 4.8,
+                         titles=["1999年震前", "2011年震后"])
+        texts = [sh.text_frame.text.strip() for sh in s.shapes if sh.has_text_frame]
+        self.assertIn("1999年震前", texts)
+        self.assertIn("2011年震后", texts)
+        self.assertNotIn("(a)", texts)
+        self.assertNotIn("(b)", texts)
+        clean_out = self.dir / "no_ab.pptx"
+        H.save(prs, str(clean_out))
+        self.assertNotIn("论文式子图编号", run("audit_deck.py", clean_out))
+
+        prs2 = H.new_presentation()
+        s2 = H.content_slide(prs2, "结果", "论文式编号应被检出", None, self.notes)
+        H.add_figure_row(s2, [str(self.fig), str(self.fig)], 0.5, H.TOP, 12.3, 4.8, letters="ab")
+        ab_out = self.dir / "with_ab.pptx"
+        H.save(prs2, str(ab_out))
+        self.assertIn("论文式子图编号", run("audit_deck.py", ab_out))
+
 
 if __name__ == "__main__":
     unittest.main()

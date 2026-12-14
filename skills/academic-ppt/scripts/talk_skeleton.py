@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""talk_skeleton.py — the starting point of a talk's build script: copy it to <talk>/scripts/build_talk.py.
+"""talk_skeleton.py — the starting point of a talk's build script; copy it into a temp working directory.
 
-    python build_talk.py            # run from <talk>/; writes talk.pptx (a new version if talk.pptx was hand-edited)
+    python build_talk.py            # writes ONLY the target .pptx (no sidecar .sha256 by default)
 
-One block per page, in the order of 大纲.md. See recipes.py for helper patterns (figure groups, flowcharts,
-spotlight/add_dim, marks on figures, tables, formulas) and references/design-and-figures.md for the layouts.
+One block per page, in the order of the confirmed outline. See recipes.py for helper patterns (figure groups,
+flowcharts, spotlight/add_dim, marks on figures, tables, formulas) and references/design-and-figures.md for layouts.
 """
 import os
 import sys

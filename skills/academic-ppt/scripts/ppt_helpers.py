@@ -669,16 +669,24 @@ def add_cover_scrim(slide, x, y, w, h, color="FFFFFF", opacity=0.82):
     return add_box(slide, x, y, w, h, color, alpha=opacity)
 
 
-def save(prs, path):
-    """Save the deck and record its hash in <path>.sha256. If the file on disk no longer matches the recorded hash,
-    someone edited it in PowerPoint: it is kept, and this build is saved as <name>_v2.pptx (or _v3 ...) instead."""
+def save(prs, path, track_hash=False):
+    """Save the deck to `path` (creating parent directories if needed).
+    By default (`track_hash=False`), writes only the .pptx file with no sidecar .sha256 file.
+    When `track_hash=True` (or a `<path>.sha256` already exists), records the file hash and saves as
+    `<name>_v2.pptx` (or `_v3` ...) if the existing file was hand-edited in PowerPoint."""
     import hashlib
 
     def digest(f):
         with open(f, "rb") as fp:
             return hashlib.sha256(fp.read()).hexdigest()
 
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     stamp = path + ".sha256"
+    if not track_hash and not os.path.exists(stamp):
+        prs.save(path)
+        return path
     saved_hash = None
     if os.path.exists(stamp):
         with open(stamp, encoding="utf-8") as fp:
@@ -691,7 +699,7 @@ def save(prs, path):
         print(f"{path} was edited after the last build; kept it, saving this build as {root}_v{k}{ext}")
         path, stamp = f"{root}_v{k}{ext}", f"{root}_v{k}{ext}.sha256"
     prs.save(path)
-    with open(stamp, "w") as f:
+    with open(stamp, "w", encoding="utf-8") as f:
         f.write(digest(path) + "\n")
     return path
 
@@ -780,27 +788,35 @@ def add_dim(slide, fig, fx0, fy0, fx1, fy1, opacity=0.72):
         add_box(slide, x0, y0, x1 - x0, y1 - y0, "FFFFFF", alpha=opacity)
 
 
-def add_figure_row(slide, names, x, y, w, h, gap=0.35, captions=None, cap_size=20, letters="abcdefgh"):
-    """Two to four figures side by side at one common height, each with its panel letter (a), (b) ... at the top
-    left and, optionally, a caption of a few words under it (str, or a list of runs for sub- and superscripts) (cap_size, ink colour: part of the evidence, not a
-    footnote). Returns the placed figure boxes for add_mark / fig_point."""
+def add_figure_row(slide, names, x, y, w, h, gap=0.35, titles=None, captions=None, title_size=18, cap_size=20,
+                   letters=None):
+    """Two to four figures side by side at one common height, without paper-style (a)/(b) panel letters by default.
+    Use `titles` for short meaningful labels directly above each figure (e.g. periods, sites, models) and/or
+    `captions` below each figure (str, or a list of runs for sub- and superscripts).
+    Returns the placed figure boxes for add_mark / fig_point."""
     paths = [n if os.path.exists(n) else os.path.join(THEME["fig_dir"], n + ".png") for n in names]
     ratios = []
     for pth in paths:
         with Image.open(pth) as im:
             ratios.append(im.size[0] / im.size[1])
+    title_h = 0.42 if titles else 0
     cap_h = 0.5 if captions else 0
-    fh = min(h - cap_h, (w - gap * (len(paths) - 1)) / sum(ratios))
+    fh = min(h - title_h - cap_h, (w - gap * (len(paths) - 1)) / sum(ratios))
     xx = x + (w - fh * sum(ratios) - gap * (len(paths) - 1)) / 2
+    fy = y + title_h
     figs = []
     for k, (pth, a) in enumerate(zip(paths, ratios)):
         fw = fh * a
-        slide.shapes.add_picture(pth, I(xx), I(y), I(fw), I(fh))
-        add_textbox(slide, xx, y, 0.6, 0.4, f"({letters[k]})", size=20, bold=True, anchor="t", spacing=1.0)
+        if titles and titles[k]:
+            add_textbox(slide, xx, y, fw, title_h - 0.04, titles[k], size=title_size, bold=False,
+                        color=THEME["ink"], align="c", anchor="b", spacing=1.0)
+        slide.shapes.add_picture(pth, I(xx), I(fy), I(fw), I(fh))
+        if letters:
+            add_textbox(slide, xx, fy, 0.6, 0.4, f"({letters[k]})", size=20, bold=True, anchor="t", spacing=1.0)
         if captions and captions[k]:
             cap = captions[k] if isinstance(captions[k], str) else [captions[k]]  # str or a list of runs
-            add_textbox(slide, xx, y + fh + 0.08, fw, cap_h, cap, size=cap_size, align="c", spacing=1.0)
-        figs.append((xx, y, fw, fh))
+            add_textbox(slide, xx, fy + fh + 0.08, fw, cap_h, cap, size=cap_size, align="c", spacing=1.0)
+        figs.append((xx, fy, fw, fh))
         xx += fw + gap
     return figs
 

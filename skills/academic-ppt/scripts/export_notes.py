@@ -3,6 +3,7 @@
 
 The notes are the full rehearsal script. After rehearsing, speak from the cue sheet (--cues), not the script.
 
+    python export_notes.py talk.pptx --check          # print timing table only; do not write any files
     python export_notes.py talk.pptx                  # writes 讲稿.md next to the deck and prints the timing table
     python export_notes.py talk.pptx --cpm 180        # the speaker's measured pace (characters per minute)
     python export_notes.py talk.pptx --stamp          # write a rehearsal copy talk_timed.pptx with "[≤ m:ss]" in each note
@@ -99,6 +100,8 @@ def main():
     ap.add_argument("--cpm", type=float, default=150, help="characters per minute (default 150)")
     ap.add_argument("--wpm", type=float, help="words per minute for English notes (default 130, detected automatically)")
     ap.add_argument("--cues", action="store_true", help="also write 提示词.md, the cue sheet to speak from")
+    ap.add_argument("--check", action="store_true",
+                    help="only print word counts and estimated duration; do not write markdown files")
     ap.add_argument("--stamp", action="store_true",
                     help='save a rehearsal copy (<name>_timed.pptx) with "[≤ m:ss]" at the start of each spoken note')
     a = ap.parse_args()
@@ -124,23 +127,25 @@ def main():
                 s.notes_slide.notes_text_frame.text = f"[≤ {mmss(start)}] {body}"
         rows.append((k, units, None if backup else start, body, headline(s, sw_in)))
 
-    out = Path(a.out) if a.out else deck.with_name("讲稿.md")
     unit = "词" if a.wpm else "字"
-    with open(out, "w", encoding="utf-8") as fo:
-        fo.write(f"# 讲稿（{deck.name} 备注）\n\n")
-        fo.write(f"正文 {total_units} {unit}，按每分钟 {rate:g} {unit}约 {mmss(elapsed)}。\n\n")
-        for k, units, start, body, _ in rows:
-            tag = "备用" if start is None else f"≤ {mmss(start)}"
-            fo.write(f"## 第 {k} 页（{units} {unit}，{tag}）\n\n{body.strip()}\n\n")
-    if a.cues:
-        cue_out = out.with_name("提示词.md")
-        with open(cue_out, "w", encoding="utf-8") as fo:
-            fo.write(f"# 提示词（{deck.name}）\n\n上台看这一页，不念讲稿。每页：到点时间、标题、开口第一句。\n\n")
-            fo.write("| 页 | 到点 | 标题 | 开口 |\n|---|---|---|---|\n")
-            for k, units, start, body, head in rows:
-                if start is not None:
-                    fo.write(f"| {k} | {mmss(start)} | {_md_cell(head)} | {_md_cell(opening(body))} |\n")
-        print(f"已写出 {cue_out}")
+    out = None
+    if not a.check:
+        out = Path(a.out) if a.out else deck.with_name("讲稿.md")
+        with open(out, "w", encoding="utf-8") as fo:
+            fo.write(f"# 讲稿（{deck.name} 备注）\n\n")
+            fo.write(f"正文 {total_units} {unit}，按每分钟 {rate:g} {unit}约 {mmss(elapsed)}。\n\n")
+            for k, units, start, body, _ in rows:
+                tag = "备用" if start is None else f"≤ {mmss(start)}"
+                fo.write(f"## 第 {k} 页（{units} {unit}，{tag}）\n\n{body.strip()}\n\n")
+        if a.cues:
+            cue_out = out.with_name("提示词.md")
+            with open(cue_out, "w", encoding="utf-8") as fo:
+                fo.write(f"# 提示词（{deck.name}）\n\n上台看这一页，不念讲稿。每页：到点时间、标题、开口第一句。\n\n")
+                fo.write("| 页 | 到点 | 标题 | 开口 |\n|---|---|---|---|\n")
+                for k, units, start, body, head in rows:
+                    if start is not None:
+                        fo.write(f"| {k} | {mmss(start)} | {_md_cell(head)} | {_md_cell(opening(body))} |\n")
+            print(f"已写出 {cue_out}")
     if a.stamp:
         timed = deck.with_name(f"{deck.stem}_timed{deck.suffix}")
         prs.save(timed)
@@ -153,7 +158,8 @@ def main():
     short = [k for k, units, start, _, _ in rows if start is not None and units < 10]
     if short:
         print(f"讲稿很短或缺失的页：{short}")
-    print(f"已写出 {out}")
+    if out is not None:
+        print(f"已写出 {out}")
     return 0
 
 

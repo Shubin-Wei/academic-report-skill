@@ -24,7 +24,7 @@
   F13 AI 味: emoji(FAIL); 渐变、阴影、深色底(WARN); 空话套话(屏上与讲稿, WARN);
       "显著"而无统计检验语境(WARN); "短标签：长短相近的整句"对称排比 >=3 条(WARN);
       页底宽/居中 >=20 pt 粗体句、主体区过多粗体大字块、中圆点 · 高频拼接、静态重复顶栏、
-      顶栏步骤条与校徽冲突、默认小圆点 "•" 或千篇一律同行加粗短词分点(WARN)
+      顶栏步骤条与校徽冲突、论文式 (a)/(b) 子图编号、默认小圆点 "•" 或千篇一律同行加粗短词分点(WARN)
   F14 文本框重叠、后置图片遮字风险、文字溢出、图文水平空沟(>1.4 in)、右栏下方死白(>=1.8 in)、
       跨页指向"对应上/下页框"、图下超长注脚(>48字)、底注紧贴页脚、表头单字折行(WARN)
   F15 引用: 页脚和图下小字(<=16 pt)里的"作者 (年份)"与参考文献页一一对应(按作者姓氏和年份匹配);
@@ -103,6 +103,7 @@ EMPTY_COVER_FIELD_RE = re.compile(
 CROSS_SLIDE_REF_RE = re.compile(
     r'(对应[上下]页|见[上下]页|[上下]页.{0,6}(?:虚线框|红框|绿框|橙框|方框|位置)|示[上下]页.{0,6}(?:位置|对比))'
 )
+SUBFIG_LABEL_RE = re.compile(r'^\s*[（(][a-hA-H][）)](?:\s|$)')
 CITE_STYLE_RE = re.compile(r"(et al(?!\.)|et\. al|等人|[A-Z][A-Za-z'’\-]+\s*等(?=\s*[\(（])|[A-Z][a-z]+ et al\.,\s*\d{4})")
 LABEL_SENTENCE_RE = re.compile(r'^\s*[^:：\s]{2,8}[:：]\s*(\S.{14,})$')
 A_NS = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
@@ -795,6 +796,14 @@ def main():
             )
             if dash_markers >= 2:
                 dash_slides.append(i)
+            subfig_labels = [
+                sh.text_frame.text.strip()
+                for sh in iter_shapes(s.shapes)
+                if sh.has_text_frame and body_start <= (sh.top or 0) / EMU_IN < sh_in - 0.65
+                and SUBFIG_LABEL_RE.match(sh.text_frame.text.strip())
+            ]
+            if len(subfig_labels) >= 2:
+                W(f'出现论文式子图编号({", ".join(t[:10] for t in subfig_labels[:3])}): PPT 不用文章的 (a)/(b) 标号，改用时期、模型、区域等有意义的短标题')
         if not is_reference:
             middot_total += screen.count('·')
             for t in slide_texts:

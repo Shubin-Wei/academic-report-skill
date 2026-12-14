@@ -55,13 +55,15 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # Native PowerPoint bullet symbols (accent-coloured, fallback-free, editable): style="square" (■), "diamond" (◆), "arrow" (»), "hollow" (□).
 # For two stacked left figures (before/after), align two separate right add_items blocks to top fig & bottom fig!
 
-# ---------------------------------------------------------------- 5. Multi-panel figure row (a)(b) + shared line
+# ---------------------------------------------------------------- 5. Side-by-side figure comparison (titles, NO (a)(b))
 # s = H.content_slide(prs, "结果", "两组标度关系对比", "Author (2024)", notes="讲稿")
+# titles = ["降温范围 L", "边缘温差 ΔT_max"]
 # caps = [
-#     [("指标 A ∝ 面积", {}), ("0.55", {"sup": True}), ("（95% CI 0.51–0.58）", {})],
-#     [("指标 B ∝ 面积", {}), ("0.38", {"sup": True}), ("（95% CI 0.36–0.41）", {})],
+#     [("L ∝ 面积", {}), ("0.55", {"sup": True}), ("（95% CI 0.51–0.58）", {})],
+#     [("ΔT_max ∝ 面积", {}), ("0.38", {"sup": True}), ("（95% CI 0.36–0.41）", {})],
 # ]
-# figs = H.add_figure_row(s, ["fig_a", "fig_b"], 0.5, H.TOP, H.W - 1.0, H.BOTTOM - H.TOP - 0.52, captions=caps)
+# figs = H.add_figure_row(s, ["fig_a", "fig_b"], 0.5, H.TOP, H.W - 1.0, H.BOTTOM - H.TOP - 0.52,
+#                         titles=titles, captions=caps)
 # H.add_figure_source(s, figs[0], "Smith (2021)")          # per-figure citation when sources differ
 # H.add_textbox(s, 0.5, H.BOTTOM - 0.45, H.W - 1.0, 0.42, "差值 0.17（95% CI 0.12–0.21）",
 #               size=20, align="c", anchor="m")              # regular weight: the headline is the only bold line
@@ -97,7 +99,7 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # H.conclusion_slide(prs, ["发现及其范围", "意义", "下一步"], "全场带走的一句话", figure="fig_key",
 #                    cite="Author (2024)", notes="收尾讲稿")
 # H.ref_slide(prs, ["作者, 2024. 题名[J]. 期刊, 1(1): 1–10. DOI: ..."])
-# print(H.save(prs, "talk.pptx"))                          # records sha256; writes talk_v2.pptx if hand-edited
+# print(H.save(prs, "talk.pptx"))                          # writes only talk.pptx (pass track_hash=True for sha256 guard)
 
 # ---------------------------------------------------------------- Paper strips / matched details
 # Read references/paper-figures.md first. Coordinates refer to the full source image, not the PDF page.

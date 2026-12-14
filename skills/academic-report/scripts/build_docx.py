@@ -39,18 +39,22 @@ DEFAULTS = {
     "lang": "zh", "kind": "report", "title": "", "md": "report.md", "output": "report.docx",
     "page": {"margins_cm": [2.5, 2.5, 3.0, 2.5], "line_spacing": 1.5, "chapter_new_page": True,
              "header": "title-chapter", "header_text": "", "numbering": "chapter",
-             "chapter_format": "{n}　{title}", "toc_depth": 2},
+             "chapter_format": "{n}　{title}", "toc_depth": 2, "front_numbering": "lowerRoman"},
     "fonts": {"cjk": "宋体", "cjk_heading": "黑体", "latin": "Times New Roman", "mono": "Consolas",
               "body": 12, "h1": 16, "h2": 14, "h3": 12, "caption": 10.5, "header": 10.5,
               "references": 10.5, "cover_title": 22},
     "citation": {"superscript_numeric": False},
+    # per-level overrides: font (CJK), bold, align (center | left), indent (characters), space (lines before/after)
+    "headings": {"h1": {}, "h2": {}, "h3": {}},
 }
+HEADING_SPACE_PT = {1: (24, 18), 2: (24, 6), 3: (12, 6)}
 # journal manuscripts: double spacing, one running figure count, no running header, no page per section
 KIND_DEFAULTS = {"manuscript": {"line_spacing": 2.0, "numbering": "global", "header": "none",
                                 "chapter_new_page": False}}
 # "gap" sits between label and number: none in Chinese, where Word spaces CJK and digits itself
 LABELS = {"zh": {"fig": "图", "tab": "表", "eq": "式", "gap": "", "sep": "　", "toc": "目录"},
           "en": {"fig": "Fig.", "tab": "Table", "eq": "Eq.", "gap": " ", "sep": ". ", "toc": "Contents"}}
+HAN = re.compile(r"[\u4e00-\u9fff]")
 CJK_PUNCT = re.compile(r"([“”‘’…—·])")
 NUMCITE = re.compile(r"\[\d+(?:[,，\-–]\s?\d+)*\]")
 
@@ -103,9 +107,10 @@ class Builder:
         pf.first_line_indent = Pt(2 * f["body"]) if self.lang == "zh" else Cm(0.75)
         pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         pf.widow_control = True
-        for lvl, before, after in ((1, 24, 18), (2, 24, 6), (3, 12, 6)):
-            h = st[f"Heading {lvl}"]
-            set_fonts(h.element, f["latin"], f["cjk_heading"], f[f"h{lvl}"], self.lang == "en")
+        for lvl, (before, after) in HEADING_SPACE_PT.items():
+            h, o = st[f"Heading {lvl}"], self.cfg["headings"][f"h{lvl}"]
+            set_fonts(h.element, f["latin"], o.get("font", f["cjk_heading"]), f[f"h{lvl}"],
+                      o.get("bold", self.lang == "en"))
             h.font.color.rgb = None
             h.font.italic = False
             rpr = h.element.get_or_add_rPr()
@@ -113,9 +118,16 @@ class Builder:
                 for e in rpr.findall(qn(tag)):
                     rpr.remove(e)
             hp = h.paragraph_format
-            hp.space_before, hp.space_after, hp.first_line_indent = Pt(before), Pt(after), Pt(0)
+            hp.space_before, hp.space_after = Pt(before), Pt(after)
+            hp.first_line_indent = Pt(o.get("indent", 0) * f["body"])
             hp.line_spacing, hp.keep_with_next = 1.0, True
-            hp.alignment = WD_ALIGN_PARAGRAPH.CENTER if lvl == 1 and self.lang == "zh" else WD_ALIGN_PARAGRAPH.LEFT
+            align = o.get("align", "center" if lvl == 1 and self.lang == "zh" else "left")
+            hp.alignment = WD_ALIGN_PARAGRAPH.CENTER if align == "center" else WD_ALIGN_PARAGRAPH.LEFT
+            if "space" in o:  # "段前段后 0.5 行": Word reads beforeLines, LibreOffice the point values
+                hp.space_before = hp.space_after = Pt(o["space"] * f["body"])
+                sp = h.element.get_or_add_pPr().find(qn("w:spacing"))
+                sp.set(qn("w:beforeLines"), str(round(o["space"] * 100)))
+                sp.set(qn("w:afterLines"), str(round(o["space"] * 100)))
         cap = st["Caption"]
         set_fonts(cap.element, f["latin"], f["cjk"], f["caption"], False)
         cap.font.color.rgb = None
@@ -128,7 +140,7 @@ class Builder:
         for lvl in (1, 2, 3):
             s = st.add_style(f"toc {lvl}", WD_STYLE_TYPE.PARAGRAPH)
             s.base_style = normal
-            set_fonts(s.element, f["latin"], f["cjk_heading"] if lvl == 1 else f["cjk"], f["body"])
+            set_fonts(s.element, f["latin"], f.get("toc1", f["cjk_heading"]) if lvl == 1 else f["cjk"], f["body"])
             s.paragraph_format.first_line_indent = Pt(0)
             s.paragraph_format.left_indent = Pt(2 * f["body"] * (lvl - 1))
         for name in ("Header", "Footer"):
@@ -259,31 +271,31 @@ class Builder:
         fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
         field(fp, "PAGE", "1")
 
-    # ---- cover / title page
-    def cover(self):
-        c, f = self.cfg["cover"], self.f
-        d = self.doc
+    # ---- cover, inner title page (扉页), declaration (声明)
+    def line(self, text, size, cjk, bold=False, before=0, after=0, align=WD_ALIGN_PARAGRAPH.CENTER):
+        p = self.doc.add_paragraph()
+        p.alignment = align
+        p.paragraph_format.first_line_indent = Pt(0)
+        p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(before), Pt(after)
+        p.paragraph_format.line_spacing = 1.2
+        set_fonts(p.add_run(text)._r, self.f["latin"], cjk, size, bold)
+        return p
 
-        def line(text, size, cjk, bold=False, before=0, after=0):
-            p = d.add_paragraph()
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p.paragraph_format.first_line_indent = Pt(0)
-            p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(before), Pt(after)
-            p.paragraph_format.line_spacing = 1.2
-            r = p.add_run(text)
-            set_fonts(r._r, f["latin"], cjk, size, bold)
-            return p
+    def cover(self, c, inner=False):
+        """The cover ([cover]) or, with inner=True, the inner title page ([title_page]): Chinese and English
+        titles, a table of fields with underlined values, and the date."""
+        f, d = self.f, self.doc
         if c.get("logo"):
             p = d.add_paragraph(style="Figure")
             p.paragraph_format.space_before = Pt(36)
             p.add_run().add_picture(str(self.root / c["logo"]), width=Cm(c.get("logo_width_cm", 8)))
         elif c.get("institution"):
-            line(c["institution"], 26, f["cjk_heading"], before=48)
+            self.line(c["institution"], 26, f["cjk_heading"], before=48)
         if c.get("doc_type"):
-            line(c["doc_type"], 26, f["cjk_heading"], before=24, after=48)
-        line(self.cfg["title"], f["cover_title"], f["cjk_heading"], before=24)
+            self.line(c["doc_type"], 26, f["cjk_heading"], before=24, after=48)
+        self.line(self.cfg["title"], f["cover_title"], f["cjk_heading"], before=96 if inner else 24)
         if self.cfg.get("title_en"):
-            line(self.cfg["title_en"], 16, f["cjk"], before=6)
+            self.line(self.cfg["title_en"], 16, f["cjk"], bold=inner, before=24 if inner else 6)
         fields = c.get("fields", [])
         if fields:
             d.add_paragraph().paragraph_format.space_before = Pt(60)
@@ -300,7 +312,17 @@ class Builder:
                     set_fonts(p.add_run(text)._r, f["latin"], f["cjk"], 15)
                 border(row.cells[1]._tc.get_or_add_tcPr(), "w:tcBorders", {"bottom": (6, "single")})
         if c.get("date"):
-            line(c["date"], 15, f["cjk"], before=72)
+            self.line(c["date"], 15, f["cjk"], before=72)
+
+    def declaration(self, c):
+        """The school's declaration text, word for word from its rules, then the signature lines."""
+        f = self.f
+        self.line(c.get("title", "原创性声明"), f["h1"], f["cjk_heading"], before=24, after=18)
+        for text in c["text"].strip().split("\n\n"):
+            self.runs(self.doc.add_paragraph(), re.sub(r"\s*\n\s*", " " if self.lang == "en" else "", text.strip()))
+        for k, text in enumerate(c.get("sign", [])):
+            p = self.line(text, f["body"], f["cjk"], before=48 if k == 0 else 12, align=WD_ALIGN_PARAGRAPH.LEFT)
+            p.paragraph_format.left_indent = Cm(7)
 
     def title_page(self):
         m, f = self.cfg.get("manuscript", {}), self.f
@@ -334,7 +356,9 @@ class Builder:
                     ("附录{n}　{title}" if self.lang == "zh" else "Appendix {n}. {title}")
                 label = fmt.format(n=num, title=text)
             self.open_chapter(num, label)
-            self.doc.add_paragraph(label, style="Heading 1")
+            h = self.doc.add_paragraph(label, style="Heading 1")
+            if self.lang == "zh" and not HAN.search(label):  # ABSTRACT: bold, matching the weight of 黑体
+                h.runs[0].bold = True
         else:
             gap = "　" if self.lang == "zh" else ". "
             self.doc.add_paragraph(f"{num}{gap}{text}" if num else text, style=f"Heading {lvl}")
@@ -452,7 +476,7 @@ class Builder:
             self.runs(self.doc.add_paragraph(), text)
 
     def build(self, blocks):
-        self.labels = number(blocks, self.pg["numbering"])
+        self.labels = number(blocks, self.pg["numbering"], self.pg.get("appendix_sep"))
         exprs = []
         for k, b in blocks:
             if k == "eq":
@@ -470,12 +494,17 @@ class Builder:
             self.new_section("decimal", True, None)
             self.title_page()
             self.page_break()
-        elif "cover" in self.cfg:
-            self.new_section(None, False, None)
-            self.cover()
-            self.new_section("lowerRoman", True, "title" if self.pg["header"] != "none" else "none")
         else:
-            self.new_section("lowerRoman", True, "title" if self.pg["header"] != "none" else "none")
+            pages = [(self.cover, self.cfg[k], k == "title_page") for k in ("cover", "title_page") if k in self.cfg]
+            if "declaration" in self.cfg:
+                pages.append((self.declaration, self.cfg["declaration"]))
+            if pages:  # unnumbered pages before the abstract
+                self.new_section(None, False, None)
+                for k, (fn, *args) in enumerate(pages):
+                    if k:
+                        self.page_break()
+                    fn(*args)
+            self.new_section(self.pg["front_numbering"], True, "title" if self.pg["header"] != "none" else "none")
         handlers = {"h": self.heading, "fig": self.figure, "tab": self.table, "eq": self.equation,
                     "code": self.code, "p": self.paragraph,
                     "break": lambda b: self.page_break()}

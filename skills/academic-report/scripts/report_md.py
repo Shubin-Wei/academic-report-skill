@@ -74,8 +74,11 @@ def attrs(s):
     return out
 
 
-def number(blocks, scheme="chapter"):
-    """Chapter numbers, figure/table/equation numbers, and the label → number map."""
+def number(blocks, scheme="chapter", appendix_sep=None):
+    """Chapter numbers, figure/table/equation numbers, and the label → number map.
+
+    appendix_sep: separator inside appendix numbers ("" gives 图A1 as some school rules ask); None keeps the
+    body separator (A.1 or A-1)."""
     ch, letters, sec = None, iter("ABCDEFGH"), [0, 0]
     count, labels = {"fig": 0, "tab": 0, "eq": 0}, {}
     for kind, b in blocks:
@@ -85,7 +88,7 @@ def number(blocks, scheme="chapter"):
             else:
                 ch = next(letters) if "appendix" in b["attr"] else (ch + 1 if isinstance(ch, int) else 1)
                 b["num"], sec[:] = ch, [0, 0]
-                if scheme != "global":
+                if scheme != "global" or isinstance(ch, str):  # appendices restart: 图A1 / 图A.1
                     count = dict.fromkeys(count, 0)
         elif kind == "h" and "-" not in b["attr"] and ch is not None:
             sec[b["level"] - 2] += 1
@@ -94,8 +97,13 @@ def number(blocks, scheme="chapter"):
             b["num"] = f"{ch}." + ".".join(str(x) for x in sec[: b["level"] - 1])
         elif kind in count:
             count[kind] += 1
-            n = str(count[kind]) if scheme == "global" or ch is None else \
-                f"{ch}{'-' if scheme == 'chapter-dash' else '.'}{count[kind]}"
+            if ch is None or scheme == "global" and isinstance(ch, int):
+                n = str(count[kind])
+            else:
+                sep = "-" if scheme == "chapter-dash" else "."
+                if isinstance(ch, str) and appendix_sep is not None:
+                    sep = appendix_sep
+                n = f"{ch}{sep}{count[kind]}"
             b["num"] = n
             if "id" in b:
                 labels[b["id"]] = n

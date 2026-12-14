@@ -305,6 +305,49 @@ class LayoutAndNotesTests(unittest.TestCase):
         self.assertIn("[页1–4] 连续 4 页顶部全为整句结论/设问标题", result)
         self.assertNotIn('中圆点"·"拼接', result)
 
+    def test_audit_flags_repeated_same_position_slots_and_allows_varied_layouts(self):
+        # 1) Cookie-cutter bottom takeaway strip + identical right column across 4 content slides -> WARN
+        prs = H.new_presentation()
+        H.title_slide(prs, ["同位重复测试"], "汇报人：张三", "地球物理系", notes=self.notes)
+        for idx, (head, note_bar) in enumerate([
+            ("测线布设概况", "本页小结：测线覆盖海沟轴与外隆"),
+            ("震前震后地形差分", "本页小结：海沟轴见明显水平位移"),
+            ("重复地震反射剖面", "本页小结：沉积楔前缘出现挤压隆起"),
+            ("浅部滑移构造解释", "本页小结：破裂沿弱泥岩层直抵海床"),
+        ], 1):
+            s = H.content_slide(prs, "结果", head, None, self.notes)
+            H.add_picture_fit(s, str(self.fig), 0.5, H.TOP, 6.2, 4.1, ha="l")
+            H.add_textbox(s, 7.1, H.TOP, 5.7, 4.1, f"第{idx}组剖面给出稳定的构造响应与边界约束", size=20)
+            H.add_textbox(s, 0.5, 6.1, 12.3, 0.55, note_bar, size=18, color=H.THEME["muted"])
+        out_bad = self.dir / "repeated_slots.pptx"
+        H.save(prs, str(out_bad))
+        result_bad = run("audit_deck.py", out_bad)
+        self.assertIn("反复出现同位同构内容块", result_bad)
+        self.assertIn("页底区", result_bad)
+        self.assertIn("右侧区", result_bad)
+
+        # 2) Varied evidence-driven layouts (full figure, table, side-by-side, left-fig+right-text) -> no repeated-slot WARN
+        prs2 = H.new_presentation()
+        H.title_slide(prs2, ["多样版式测试"], "汇报人：张三", "地球物理系", notes=self.notes)
+        s1 = H.content_slide(prs2, "背景", "测线位置与区域构造背景", None, self.notes)
+        H.add_picture_fit(s1, str(self.fig), 0.5, H.TOP, 12.3, 4.6)
+        H.add_textbox(s1, 0.5, 6.42, 12.3, 0.42, "卫星测深底图与主震震中位置", size=17, color=H.THEME["muted"])
+
+        s2 = H.content_slide(prs2, "方法", "三期观测参数对比", None, self.notes)
+        H.add_three_line_table(s2, [["年份", "道间距", "频带"], ["1999", "25 m", "10–60 Hz"]], 0.9, 2.4, 11.5, 2.2)
+
+        s3 = H.content_slide(prs2, "结果", "1999 与 2011 年海沟轴剖面并列对比", None, self.notes)
+        H.add_figure_row(s3, [str(self.fig), str(self.fig)], 0.5, H.TOP, 12.3, 4.4, titles=["1999年震前", "2011年震后"])
+
+        s4 = H.content_slide(prs2, "结果", "海沟轴挤压变形支持破裂直抵海沟", None, self.notes)
+        H.add_picture_fit(s4, str(self.fig), 0.5, H.TOP, 6.4, 4.8, ha="l")
+        H.add_textbox(s4, 7.3, H.TOP, 5.5, 4.8, "主震11天后复测显示前缘逆冲隆起约350 m", size=20)
+        out_ok = self.dir / "varied_layouts.pptx"
+        H.save(prs2, str(out_ok))
+        result_ok = run("audit_deck.py", out_ok)
+        self.assertIn("FAIL (0)", result_ok)
+        self.assertNotIn("反复出现同位同构内容块", result_ok)
+
 
 if __name__ == "__main__":
     unittest.main()

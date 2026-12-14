@@ -25,7 +25,8 @@
       "显著"而无统计检验语境(WARN); "短标签：长短相近的整句"对称排比 >=3 条(WARN);
       屏上口语化/讲稿腔("这条/这个/……了吗/我们可以看到/研究人员……", WARN);
       页底宽/居中 >=20 pt 粗体句、主体区过多粗体大字块、中圆点 · 高频拼接(豁免物理单位如 m·K)、静态重复顶栏、
-      顶栏步骤条与校徽冲突、论文式 (a)/(b) 子图编号、默认小圆点 "•" 或千篇一律同行加粗短词分点(WARN)
+      顶栏步骤条与校徽冲突、论文式 (a)/(b) 子图编号、默认小圆点 "•" 或千篇一律同行加粗短词分点、
+      跨页同位重复内容块(每页或连续多页在相同位置反复出现同类型/同构内容, WARN)
   F14 文本框重叠、后置图片遮字风险、文字溢出、图文水平空沟(>1.4 in)、右栏下方死白(>=1.8 in)、
       跨页指向"对应上/下页框"、图下超长注脚(>48字)、底注紧贴页脚、表头单字折行(WARN)
   F15 引用: 页脚和图下小字(<=16 pt)里的"作者 (年份)"与参考文献页一一对应(按作者姓氏和年份匹配);
@@ -398,6 +399,75 @@ def small_line_under_big(slide, warn):
                 return
 
 
+def _detect_repeated_slots(slot_records, content_slide_ids, sw_in, sh_in):
+    """F13: detect recurring same-position body text/box slots across content slides (strong AI-template look)."""
+    n_content = len(content_slide_ids)
+    if n_content < 3 or not slot_records:
+        return []
+    pos_map = {sid: idx for idx, sid in enumerate(content_slide_ids)}
+    clusters = []
+    for sid, sx, sy, sw_box, sh_box, filled, sz_tier, is_strip, sample in slot_records:
+        placed = False
+        for cl in clusters:
+            if filled != cl['filled'] or sz_tier != cl['sz_tier'] or is_strip != cl['is_strip']:
+                continue
+            y_tol = 0.55 if (is_strip and sy >= sh_in - 2.0 and cl['y'] >= sh_in - 2.0) else 0.45
+            w_ok = abs(sw_box - cl['w']) <= 1.10 or (sw_box >= sw_in * 0.65 and cl['w'] >= sw_in * 0.65)
+            h_ok = abs(sh_box - cl['h']) <= (0.45 if is_strip else 1.00)
+            if abs(sx - cl['x']) <= 0.50 and abs(sy - cl['y']) <= y_tol and w_ok and h_ok:
+                cl['slides'].setdefault(sid, sample)
+                placed = True
+                break
+        if not placed:
+            clusters.append({
+                'x': sx, 'y': sy, 'w': sw_box, 'h': sh_box,
+                'filled': filled, 'sz_tier': sz_tier, 'is_strip': is_strip,
+                'slides': {sid: sample},
+            })
+
+    out = []
+    reported = set()
+    for cl in sorted(clusters, key=lambda c: (-len(c['slides']), c['y'], c['x'])):
+        slides = sorted(cl['slides'].keys())
+        if len(slides) < 3:
+            continue
+        positions = [pos_map[sid] for sid in slides if sid in pos_map]
+        max_streak = cur = 1 if positions else 0
+        for prev_p, cur_p in zip(positions, positions[1:]):
+            cur = cur + 1 if cur_p == prev_p + 1 else 1
+            if cur > max_streak:
+                max_streak = cur
+        is_hit = (
+            (len(slides) >= 4 and (max_streak >= 4 or len(slides) >= 0.5 * n_content))
+            or (len(slides) == n_content)
+        )
+        if not is_hit:
+            continue
+        if cl['y'] >= sh_in - 2.0 and cl['is_strip']:
+            region = '页底区'
+        elif cl['x'] >= sw_in * 0.48:
+            region = '右侧区'
+        elif cl['x'] + cl['w'] <= sw_in * 0.52:
+            region = '左侧区'
+        else:
+            region = '主体同位置'
+        key = (region, tuple(slides))
+        if key in reported:
+            continue
+        reported.add(key)
+        pages_str = (
+            f'{slides[0]}–{slides[-1]}'
+            if slides[-1] - slides[0] + 1 == len(slides)
+            else ','.join(map(str, slides))
+        )
+        sample = cl['slides'][slides[0]]
+        out.append(
+            f'[页{pages_str}] {len(slides)} 页在{region}({cl["x"]:.1f},{cl["y"]:.1f} in)反复出现同位同构内容块(如"{sample}")，'
+            '易显 AI 模板味: 内容区构图与辅助内容应随本页证据变化，避免每页相同位置塞入同类内容（同坐标连续对照或逐步揭示除外）'
+        )
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('pptx')
@@ -431,6 +501,8 @@ def main():
     inline_bold_slides = []
     kicker_seq = []
     headline_seq = []
+    content_slide_ids = []
+    slot_records = []
     total_slides = len(prs.slides)
     last_talk_slide = 0  # with a numbered list it is the conclusion page, whatever its headline says
     for i, s in enumerate(prs.slides, 1):
@@ -789,6 +861,26 @@ def main():
             if inline_lead_cnt >= 2:
                 inline_bold_slides.append(i)
         if not (is_cover or is_toc_or_thanks or is_reference or is_conclusion):
+            if not is_backup:
+                content_slide_ids.append(i)
+                for sh in iter_shapes(s.shapes):
+                    if not sh.has_text_frame or getattr(sh, 'has_table', False) or sh.width is None or sh.height is None:
+                        continue
+                    sy = (sh.top or 0) / EMU_IN
+                    if sy < body_start or sy >= sh_in - 0.65:
+                        continue
+                    stxt = sh.text_frame.text.strip()
+                    if not stxt or stxt.isdigit():
+                        continue
+                    filled = is_fill_on(sh)
+                    if effective_words(stxt) < (2 if filled else 4):
+                        continue
+                    sx = (sh.left or 0) / EMU_IN
+                    sw_box = (sh.width or 0) / EMU_IN
+                    sh_box = (sh.height or 0) / EMU_IN
+                    szs = [r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs if r.font.size]
+                    sz_tier = 'small' if (max(szs) if szs else 18) <= 18 else 'body'
+                    slot_records.append((i, sx, sy, sw_box, sh_box, filled, sz_tier, sh_box <= 1.2, stxt.splitlines()[0].strip()[:18]))
             has_round_bullets = any(
                 sh.has_text_frame and (
                     any(
@@ -993,6 +1085,7 @@ def main():
         warns.append(f'[全片] {len(dash_slides)} 页用裸短横线"—"分条(页{",".join(map(str, dash_slides))})，略显简陋: 改用 PPT 原生项目符号(add_items style="square"/"diamond"/"arrow", 主色 ■/◆/»)或序号/双层样式')
     if len(inline_bold_slides) >= 3:
         warns.append(f'[全片] {len(inline_bold_slides)} 页均用"加粗短词+空格+长句"同行分点(页{",".join(map(str, inline_bold_slides))})，版式偏单调且二行易折回短词下: 建议用 add_items 在 square/diamond/num/stack/kv 多种样式间交替选用')
+    warns.extend(_detect_repeated_slots(slot_records, content_slide_ids, sw_in, sh_in))
     h_run = []
     for idx, is_assert in headline_seq + [(0, False)]:
         if is_assert and (not h_run or idx == h_run[-1] + 1):

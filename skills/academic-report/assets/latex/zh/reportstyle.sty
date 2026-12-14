@@ -9,11 +9,15 @@
 \newif\ifrs@authoryear \rs@authoryeartrue
 \newif\ifrs@chapterpage \rs@chapterpagetrue
 \newif\ifrs@chapterheader \rs@chapterheadertrue
+\newif\ifrs@Roman
+\newif\ifrs@appendixnodot
 \newcommand\rs@gb{2015}
 \DeclareOption{numeric}{\rs@authoryearfalse}         % GB/T 7714 顺序编码制 (superscript [1])
 \DeclareOption{authoryear}{\rs@authoryeartrue}       % GB/T 7714 著者-出版年制 (default)
 \DeclareOption{nochapterpage}{\rs@chapterpagefalse}  % chapters do not start on a new page
 \DeclareOption{titleheader}{\rs@chapterheaderfalse}  % header shows only the title
+\DeclareOption{Roman}{\rs@Romantrue}                 % front matter numbered I, II, III (default i, ii, iii)
+\DeclareOption{appendixnodot}{\rs@appendixnodottrue} % appendix floats and equations as A1 (default A.1)
 \DeclareOption{gb2025}{\renewcommand\rs@gb{2025}}       % GB/T 7714-2025 instead of GB/T 7714-2015
 \ProcessOptions\relax
 
@@ -168,11 +172,36 @@
 \newenvironment{abstractzh}{\chapter*{摘\quad 要}\addcontentsline{toc}{chapter}{摘要}\markboth{摘要}{}}{}
 \newenvironment{abstracten}{\chapter*{\textbf{Abstract}}\addcontentsline{toc}{chapter}{Abstract}%
   \markboth{Abstract}{}}{}
+% inner title page (扉页) and declaration: unnumbered pages after the cover
+\newcommand\titlepagefields{}
+\newcommand\makeinnertitle{%
+  \begin{titlepage}\thispagestyle{empty}\centering
+    \vspace*{3cm}
+    {\heiti\fontsize{22bp}{33bp}\selectfont\reporttitle\par}
+    \ifx\reporttitleen\empty\else\vspace{24bp}{\bfseries\fontsize{16bp}{24bp}\selectfont\reporttitleen\par}\fi
+    \vfill
+    {\fontsize{15bp}{22bp}\selectfont\begin{tabular}{rl}\titlepagefields\end{tabular}\par}
+    \vspace{1.5cm}
+    {\fontsize{15bp}{22bp}\selectfont\reportdate\par}
+    \vspace*{1cm}
+  \end{titlepage}}
+% \begin{declaration}[原创性声明] the school's text, word for word \end{declaration}
+\newcommand\declarationsign{作者签名：\\[12bp] 日\qquad 期：\qquad\quad 年\qquad 月\qquad 日}
+\newenvironment{declaration}[1][原创性声明]{\begin{titlepage}\thispagestyle{empty}\vspace*{24bp}%
+  {\centering\heiti\fontsize{16bp}{24bp}\selectfont #1\par}\vspace{18bp}}%
+  {\par\vspace{48bp}\hfill\begin{tabular}{l}\declarationsign\end{tabular}\hspace*{2em}\end{titlepage}}
+
 \newcommand\keywordszh[1]{\par\vspace{12bp}\noindent{\heiti 关键词：}#1}
 \newcommand\keywordsen[1]{\par\vspace{12bp}\noindent\textbf{Keywords:} #1}
 
 % front matter: title centred in the header; main matter: title left, chapter right
 \AtBeginDocument{\pagestyle{front}\ctexset{chapter/pagestyle = front}}
+\let\rs@frontmatter\frontmatter
+\renewcommand\frontmatter{\rs@frontmatter\ifrs@Roman\pagenumbering{Roman}\fi}
+\ifrs@appendixnodot
+  \g@addto@macro\appendix{\renewcommand{\thefigure}{\thechapter\arabic{figure}}%
+    \renewcommand{\thetable}{\thechapter\arabic{table}}\renewcommand{\theequation}{\thechapter\arabic{equation}}}
+\fi
 \let\rs@mainmatter\mainmatter
 \renewcommand\mainmatter{\rs@mainmatter\pagestyle{main}\ctexset{chapter/pagestyle = main}}
 \endinput

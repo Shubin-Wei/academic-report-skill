@@ -1,6 +1,7 @@
 % 中文报告 / 学位论文模板（XeLaTeX）。编译：latexmk -xelatex main.tex（或 xelatex → bibtex → xelatex ×2）
 % 版式在 reportstyle.sty；选项：numeric（顺序编码制）| authoryear（著者-出版年制，默认）、
-%                              nochapterpage（各章不另起一页）、titleheader（页眉只放题目）
+%   nochapterpage（各章不另起一页）、titleheader（页眉只放题目）、Roman（前置部分页码 I、II）、
+%   appendixnodot（附录图表为 图A1）
 \PassOptionsToPackage{no-math}{fontspec}
 \documentclass[zihao=-4,a4paper,oneside,openany,fontset=none]{ctexbook}
 \usepackage[authoryear]{reportstyle}
@@ -19,7 +20,11 @@
 
 \begin{document}
 \frontmatter
-\makecover
+\makecover               % 封面、扉页、声明都按问卷里用户选的保留，没选的删掉
+% 学位论文按规范加扉页和声明（不编页码）：
+% \renewcommand\titlepagefields{\coverfield{姓名}{} \coverfield{学号}{} \coverfield{指导教师}{姓名 职称}}
+% \makeinnertitle
+% \begin{declaration}[原创性声明] 学校规范给的声明原文 \end{declaration}
 \input{chapters/abstract}
 \tableofcontents
 

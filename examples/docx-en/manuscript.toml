@@ -8,5 +8,5 @@ output = "manuscript.docx"
 
 [manuscript]
 authors = "Jane Doe^a^, John Smith^a,*^"
-affiliations = ["^a^ Department of Geography, University of X, City, Country"]
+affiliations = ["^a^ Department of Geography, Example University"]
 corresponding = "* Corresponding author. E-mail address: author@example.org"

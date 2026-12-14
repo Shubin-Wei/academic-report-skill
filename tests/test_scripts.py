@@ -132,6 +132,19 @@ Abstract.
     assert 'w:beforeLines="50"' in styles
 
 
+@pytest.mark.skipif(not has_pandoc(), reason="pandoc needed for equations")
+def test_build_english_manuscript(tmp_path):
+    src = ROOT / "examples"
+    shutil.copytree(src / "docx-en", tmp_path / "docx-en", ignore=shutil.ignore_patterns("*.docx", "*.pdf"))
+    shutil.copytree(src / "figures", tmp_path / "figures")
+    r = run("build_docx.py", tmp_path / "docx-en" / "manuscript.toml")
+    assert r.returncode == 0, r.stderr
+    xml = zipfile.ZipFile(tmp_path / "docx-en" / "manuscript.docx").read("word/document.xml").decode()
+    assert xml.count('w:vertAlign w:val="superscript"') == 3      # author and affiliation marks survive
+    assert "TOC \\o" not in xml                                   # journals have no table of contents
+    assert "(simulated data). Note: circles" in xml                # the figure note moves with its caption
+
+
 # ---------------------------------------------------------------- audit_report
 def audit(tmp_path, text, name="r.md"):
     f = tmp_path / name
@@ -141,8 +154,9 @@ def audit(tmp_path, text, name="r.md"):
 
 
 def test_audit_clean_example():
-    r = run("audit_report.py", ROOT / "examples" / "docx" / "report.md")
-    assert r.returncode == 0 and "0 FAIL, 0 WARN" in r.stdout, r.stdout
+    for md in ("docx", "docx-en"):
+        r = run("audit_report.py", ROOT / "examples" / md / "report.md")
+        assert r.returncode == 0 and "0 FAIL, 0 WARN" in r.stdout, r.stdout
 
 
 def test_audit_author_year(tmp_path):

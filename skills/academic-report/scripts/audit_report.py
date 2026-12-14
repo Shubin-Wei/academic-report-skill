@@ -11,7 +11,10 @@ Checks (FAIL must be fixed; each WARN is read in context and either fixed or kep
   C1 citations ↔ reference list: every citation has an entry and every entry is cited (FAIL);
      numeric style: first citations in order 1, 2, 3 … (FAIL)
   C2 Chinese text mixing "Smith 等" and "Smith et al." (WARN)
-  F1 every figure and table is mentioned in the text (FAIL) and first mentioned before it appears (WARN)
+  F1 every figure and table is mentioned in the text and first mentioned before it appears (FAIL)
+  F3 figures, tables and text together: no figure or no table at all (FAIL); more than --plain characters
+     (Chinese) or --plain/2 words (English) of body text in a row without a figure or table, about two pages
+     (WARN); the abstract and reference list are left out
   F2 captions: numbering in order (FAIL); Chinese caption ending in 。, separate 资料来源 lines (WARN)
   H1 headings: questions or full stops (FAIL); other punctuation, longer than 25 characters / 15 words (WARN)
   N1 a paragraph carrying more than --max-numbers numeric values (WARN): describe the pattern in words and
@@ -426,10 +429,7 @@ def check_floats(items, R):
         if k != "p":
             continue
         for m in MENTION.finditer(t):
-            kind = "fig" if m[1][0] in "图F" else "tab"
-            nums = [m[2]] + re.findall(r"[A-Z]?\d+(?:[.\-]\d+)?", m[3] or "")
-            if m[3] and re.search(r"[–~～至]", m[3]) and len(nums) == 2:
-                nums = expand(*nums)
+            kind, nums = mentioned(m)
             for n in nums:
                 mentions.setdefault((kind, n), i)
     for kind, caps in seen.items():
@@ -442,7 +442,36 @@ def check_floats(items, R):
             if (kind, num) not in mentions:
                 R.add("FAIL", "F1", w, f"{label} {num} is never mentioned in the text")
             elif mentions[(kind, num)] > i:
-                R.add("WARN", "F1", w, f"{label} {num} appears before the text first mentions it")
+                R.add("FAIL", "F1", w, f"{label} {num} appears before the text first mentions it")
+
+
+def check_visuals(items, lang, R, plain):
+    caps = [CAP.match(t) for k, t, _ in items if k == "cap"]
+    for kind, name in (("图F", "figure"), ("表T", "table")):
+        if not any(m and m[1][0] in kind for m in caps):
+            R.add("FAIL", "F3", "", f"no {name} in the report: support the text with figures and tables")
+    limit = plain if lang == "zh" else plain // 2
+    run, start, skip = 0, "", False
+    for k, t, w in items:
+        if k == "h":
+            skip = t.strip().lower() in ABSTRACT
+        elif k == "cap":
+            run = 0
+        elif k == "p" and not skip:
+            start = w if run == 0 else start
+            run += len(re.findall(HAN, t)) if lang == "zh" else len(t.split())
+            if run > limit:
+                unit = "characters" if lang == "zh" else "words"
+                R.add("WARN", "F3", start, f"more than {limit} {unit} of text in a row without a figure or table")
+                run = -10 ** 9  # report each stretch once
+
+
+def mentioned(m):
+    """('fig' or 'tab', numbers) of a MENTION match: 图 2.1、2.3 → 2.1, 2.3; 图 2.1–2.4 → 2.1 … 2.4."""
+    nums = [m[2]] + re.findall(r"[A-Z]?\d+(?:[.\-]\d+)?", m[3] or "")
+    if m[3] and re.search(r"[–~～至]", m[3]) and len(nums) == 2:
+        nums = expand(*nums)
+    return ("fig" if m[1][0] in "图F" else "tab"), nums
 
 
 def expand(a, b):
@@ -480,6 +509,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
     ap.add_argument("--lang", choices=["zh", "en"])
+    ap.add_argument("--plain", type=int, default=2000,
+                    help="Chinese characters of text allowed in a row without a figure or table (English: half, in words)")
     ap.add_argument("--max-numbers", type=int, default=5, help="numeric values allowed per paragraph")
     a = ap.parse_args()
     path = Path(a.file).resolve()
@@ -491,6 +522,7 @@ def main():
     check_etal(items, lang, R)
     check_citations(items, R)
     check_floats(items, R)
+    check_visuals(items, lang, R, a.plain)
     check_numbers(items, R, a.max_numbers)
     if path.suffix == ".tex":
         check_tex_log(path, R)

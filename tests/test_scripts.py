@@ -186,7 +186,7 @@ def test_audit_secondary_citation_counts_source_only(tmp_path):
 # 参考文献 {-}
 Pei Y, Paton D A, Knipe R J, et al., 2015. A review of fault sealing behaviour[J]. Journal, 1: 1-2.
 """)
-    assert code == 0, out
+    assert "C1" not in out, out
 
 
 def test_audit_numeric_order(tmp_path):
@@ -289,12 +289,22 @@ def test_check_pdf_flags_caption_split_from_figure(tmp_path):
     assert "different page from its figure" in r.stdout, r.stdout
 
 
+def test_audit_figures_tables_and_order(tmp_path):
+    plain = "# 引言\n\n" + "\n\n".join(["城市公园的降温效应受面积、形状和植被结构影响。" * 20] * 8)
+    code, out = audit(tmp_path, plain, "plain.md")
+    assert code == 1 and "no figure" in out and "no table" in out and "without a figure or table" in out
+    early = ("# 结果\n\n![衰减](a.png){#fig:a}\n\nTable: 参数 {#tab:t}\n| x | y |\n|---|---|\n| 1 | 2 |\n\n"
+             "降温幅度随距离减小（@fig:a），参数见 @tab:t。\n")
+    code, out = audit(tmp_path, early, "early.md")
+    assert code == 1 and "figure 1.1 appears before the text first mentions it" in out, out
+
+
 def test_audit_reads_biblatex_bbl(tmp_path):
     (tmp_path / "m.tex").write_text("\\begin{document}\n\\section{引言}\n已有研究\\parencite{oke1982}。\n\\end{document}\n",
                                     encoding="utf-8")
     (tmp_path / "m.bbl").write_text("\\entry{oke1982}{article}{}\n\\endentry\n", encoding="utf-8")
     r = run("audit_report.py", tmp_path / "m.tex")
-    assert r.returncode == 0, r.stdout
+    assert "C1" not in r.stdout, r.stdout
 
 
 def test_example_latex_style_matches_template():

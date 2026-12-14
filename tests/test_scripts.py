@@ -277,6 +277,38 @@ def test_audit_chinese_quotes(tmp_path):
     assert "single quotes outside" in out and "corner bracket" in out
 
 
+def test_audit_labels(tmp_path):
+    code, out = audit(tmp_path, """# 摘要 {-}
+全球导航卫星系统（Global Navigation Satellite System, GNSS）观测显示公园的“降温尾巴”。
+
+# 引言
+全球导航卫星系统（Global Navigation Satellite System, GNSS）已用于城市气候（Oke, 1982），各研究对“降温距离”的定义不一。
+
+全球导航卫星系统（GNSS）测得的“降温尾巴”说明温度—距离关系和观测-推断链条。
+
+“降温尾巴”在北京——上海一带都有，距离（m）见图 1（a）。
+
+# 参考文献 {-}
+Oke T R, 1982. The energetic basis of the urban heat island[J]. QJRMS, 108(455): 1-24.
+""")
+    assert code == 1
+    assert "gloss「gnss」given 2 times in the body" in out           # the abstract counts apart
+    assert "satellite system" not in out and "in the abstract" not in out
+    assert "「降温尾巴」with no source" in out and "「降温尾巴」quoted again" in out
+    assert "「降温距离」" not in out                                  # cited in its paragraph
+    assert "「度—距」" in out and "「测-推」" in out
+    assert "dash「京" not in out and "「m」" not in out and "「a」" not in out
+    code, out = audit(tmp_path, """# Introduction
+Ambient noise tomography (ANT) maps the crust. Our ANT model uses a noise-source-dependent correction for the
+signal-to-noise ratio and out-of-plane waves, which we call the "fast lid".
+
+Repeated ambient noise tomography (ANT) differs (Oke, 1982), as the "cooling distance" does.
+""", "e.md")
+    assert "gloss「ant」given 2 times" in out and "「noise-source-dependent」" in out
+    assert "signal-to-noise" not in out and "out-of-plane" not in out
+    assert "「fast lid」with no source" in out and "cooling distance" not in out
+
+
 def test_audit_numeric_citations_superscript(tmp_path):
     from docx import Document
     doc = Document()

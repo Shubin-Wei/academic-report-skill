@@ -30,6 +30,9 @@ Checks (FAIL must be fixed; each WARN is read in context and either fixed or kep
   Z2 colloquial words, absolute claims, defensive hedges (WARN, with context)
   Z4 the four AI-style traits: empty safe words, symmetric build-up, over-smooth prose (linking words opening
      paragraph after paragraph), assistant voice (WARN, with context)
+  Z5 labels: an English name or abbreviation glossed in brackets again after its first use, the abstract and the
+     body counted apart (FAIL); a short phrase in quotes with no citation in its paragraph, or quoted again, and
+     Chinese words joined by a dash (温度—距离关系) (WARN): describe the thing or use the field's cited term
   G1 giveaways, text that shows at a glance the writer did not write it (FAIL): chat residue ("根据您提供的",
      "以下是修改后的", "as an AI", "let me know"), placeholders ("[此处插入图]", "XX大学", "TODO"), emoji, and
      Markdown marks left in Word or LaTeX text (**, #, ```)
@@ -38,6 +41,8 @@ Checks (FAIL must be fixed; each WARN is read in context and either fixed or kep
   S1 "显著/significant" with no statistical test nearby (WARN)
   E1 English: contractions, stacked hedges, absolute claims, full-width punctuation (WARN)
   E2 English: the same four AI-style traits as Z4 (WARN)
+  E3 English labels: an acronym defined again (FAIL); scare quotes as in Z5, chains of three or more hyphenated
+     words (noise-source-dependent; signal-to-noise and other function-word links are left alone) (WARN)
 The summary line also gives the abstract length and keyword count when there is an abstract, and the
 numeric values per 1000 characters of text.
 Exit code 1 when there is a FAIL.
@@ -48,13 +53,12 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from audit_language import CITE_GROUP, HAN, YEAR, check_language, ctx
+from audit_language import ABSTRACT, CITE_GROUP, HAN, YEAR, check_language, ctx
 from audit_read import CAP, read, tex_source
 
 MENTION = re.compile(r"(图|表|Figs?\.|Figures?|Tables?)\s*([A-Z]?\d+(?:[.\-]\d+)?)[a-z]?"
                      r"((?:\s*(?:[、,，和与及]|and|[–~～至])\s*(?:图|表)?\s*[A-Z]?\d+(?:[.\-]\d+)?[a-z]?)*)")
 NUM = re.compile(r"\d+(?:[.,]\d+)*(?:\s*(?:--|[–~～\-])\s*\d+(?:[.,]\d+)*)?")  # a range counts once
-ABSTRACT = {"摘要", "摘　要", "中文摘要", "abstract"}
 
 
 # ---------------------------------------------------------------- checks

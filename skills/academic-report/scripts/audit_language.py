@@ -1,11 +1,14 @@
-"""Language checks for audit_report.py: register, punctuation and quotes, units, the four AI-style traits and
-giveaways (text that shows at a glance the writer did not write it)."""
+"""Language checks for audit_report.py: register, punctuation and quotes, units, the four AI-style traits,
+labels (repeated glosses, coined terms in quotes, words joined by dashes) and giveaways (text that shows at a
+glance the writer did not write it)."""
 import re
 
 HAN = r"[\u4e00-\u9fff]"
 YEAR = r"(?:19|20)\d{2}[a-z]?"
 CITE_GROUP = re.compile(r"[（(][^()（）]*" + YEAR + r"[^()（）]*[)）]")
 UNITS = r"(?:km|cm|mm|nm|μm|m|kg|mg|g|Hz|kHz|MHz|GHz|ms|s|min|Pa|kPa|MPa|GPa|K|°C|mL|L|W|kW|MW|V|mV|kV|A|mA|dB|km/s|m/s|J|kJ|MJ)"
+ABSTRACT = {"摘要", "摘　要", "中文摘要", "abstract"}
+CITED = re.compile(CITE_GROUP.pattern + r"|\[(?:\d[\d,，、\-–\s]*|cite)\]")
 STATS = re.compile(r"[pP]\s*[<=≤]|检验|置信|统计|test|confidence|CI\b|t\(|F\(|χ|chi")
 
 # Z2: register
@@ -30,6 +33,13 @@ ZH_AI = [
               r"综上所述|总而言之|总的来说|由此可见|"
               r"不难看出|可以看出|希望本文|希望能为|相信|您|请注意|取得了(?:良好|显著|较好)的?(?:效果|成果)|系统(?:、|地)?全面地?"),
 ]
+# Z5 / E3: labels (language.md §1 "不贴标签")
+ZH_GLOSS = rf"(?<={HAN})（([A-Za-z][^（）]*)）"
+EN_GLOSS = r"\(([A-Z][A-Za-z0-9\-]*[A-Z][A-Za-z0-9\-]*)\)"
+ZH_QUOTED = r"“([^“”，。；：！？、,.;:!?]{1,10})”"
+EN_QUOTED = r"[“\"]([^”\"\n.,;:!?]{1,40})[”\"]"
+ZH_JOINED = rf"{HAN}(?:-{{1,3}}|[‐‑–—]){HAN}"
+EN_JOINED = r"\b[A-Za-z]+(?:-(?!(?:to|by|and|or|of|the|in|on|for|a)-)[A-Za-z]+){2,}\b"
 # G1: giveaways (language.md §5): traces of a chat, a generator or a template that no writer leaves in their own text
 GIVEAWAY = [
     ("对话残留", r"根据(?:您|你)|按照?(?:您|你)的|(?:您|你)(?:提供|给出|上传|发来|要求)的?|"
@@ -128,6 +138,7 @@ def check_language(items, lang, R, tex=False, md=False):
         if kind == "p" and re.match(r"^(资料来源|数据来源|来源)[：:]", t):
             R.add("WARN", "F2", w, f"separate source line; put the citation in the caption: {t[:30]}")
     check_smoothness(items, lang, R)
+    check_labels(items, lang, R)
 
 
 def check_giveaways(t, w, R, md):
@@ -177,3 +188,41 @@ def check_smoothness(items, lang, R):
         if n >= 3:
             R.add("WARN", "Z4" if lang == "zh" else "E2", w, f"过度顺滑: {n} sentences open with a linking word: "
                   f"{t[:24]}…")
+
+
+def check_labels(items, lang, R):
+    """Z5 / E3 labels: a gloss repeated after the first use (FAIL), short phrases in quotes with no source in the
+    paragraph or quoted again (WARN), words joined by dashes (WARN). The abstract and the body count apart."""
+    zh = lang == "zh"
+    code = "Z5" if zh else "E3"
+    glosses, quoted, sourced = {}, {}, set()
+    for kind, t, w in items:
+        if kind != "p":
+            continue
+        scope = "abstract" if not w or w.strip().lower() in ABSTRACT else "body"
+        for m in re.finditer(ZH_GLOSS if zh else EN_GLOSS, t):
+            if re.search(YEAR, m[1]) or re.fullmatch(UNITS + r"|[a-z]", m[1]):
+                continue
+            for tok in re.split(r"\s*[，,；;]\s*", m[1]):
+                glosses.setdefault((scope, tok.lower()), []).append(w)
+        for m in re.finditer(ZH_QUOTED if zh else EN_QUOTED, t):
+            if not zh and len(m[1].split()) > 4:
+                continue
+            key = m[1] if zh else m[1].lower().rstrip("s")
+            quoted.setdefault((scope, key), []).append((t, w, m))
+            if CITED.search(t):
+                sourced.add(key)
+        for m in re.finditer(ZH_JOINED if zh else EN_JOINED, t):
+            R.add("WARN", code, w, f"words joined by a dash「{m[0]}」{ctx(t, m, 8)}: keep it only for ranges, "
+                  "start and end points, model names or a compound the field uses; otherwise write the relation out")
+    for (scope, tok), where in glosses.items():
+        if len(where) > 1:
+            R.add("FAIL", code, where[1], f"gloss「{tok}」given {len(where)} times in the {scope}: give the English "
+                  "name or abbreviation once at first use, then write the short form alone")
+    for (scope, key), hits in quoted.items():
+        t, w, m = hits[0]
+        if key not in sourced:
+            R.add("WARN", code, w, f"phrase in quotes「{m[1]}」with no source in the paragraph {ctx(t, m)}: use the "
+                  "term the literature uses and cite it, or describe the thing itself")
+        for t, w, m in hits[1:]:
+            R.add("WARN", code, w, f"「{m[1]}」quoted again {ctx(t, m)}: quote a term once, then write it plain")

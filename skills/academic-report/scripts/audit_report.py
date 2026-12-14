@@ -141,7 +141,8 @@ def read_tex(path):
     s = s[s.find("\\begin{document}"):] if "\\begin{document}" in s else s
     bbl = path.with_suffix(".bbl")
     bib = s + (bbl.read_text(errors="ignore") if bbl.exists() else "")
-    items = [("bibkey", k, "") for k in re.findall(r"\\bibitem(?:\[[^\]]*\])?\{([^}]+)\}", bib)]
+    keys = re.findall(r"\\bibitem(?:\[[^\]]*\])?\{([^}]+)\}|\\entry\{([^}]+)\}", bib)  # BibTeX or biblatex
+    items = [("bibkey", k, "") for pair in keys for k in pair if k]
     s = re.sub(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", " ", s, flags=re.S)
     if not items and (m := re.search(r"(参考文献|References)[^\n]*\n(.*?)\\begin\{(list|itemize|enumerate)\}(.*?)"
                                      r"\\end\{\3\}", s, re.S)):  # a hand-written reference list

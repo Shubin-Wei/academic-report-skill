@@ -265,6 +265,14 @@ def test_check_pdf_flags_caption_split_from_figure(tmp_path):
     assert "different page from its figure" in r.stdout, r.stdout
 
 
+def test_audit_reads_biblatex_bbl(tmp_path):
+    (tmp_path / "m.tex").write_text("\\begin{document}\n\\section{引言}\n已有研究\\parencite{oke1982}。\n\\end{document}\n",
+                                    encoding="utf-8")
+    (tmp_path / "m.bbl").write_text("\\entry{oke1982}{article}{}\n\\endentry\n", encoding="utf-8")
+    r = run("audit_report.py", tmp_path / "m.tex")
+    assert r.returncode == 0, r.stdout
+
+
 def test_example_latex_style_matches_template():
     a = ROOT / "skills" / "academic-report" / "assets" / "latex" / "zh" / "reportstyle.sty"
     b = ROOT / "examples" / "latex" / "reportstyle.sty"

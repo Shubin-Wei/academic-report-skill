@@ -1,0 +1,144 @@
+"""Language checks for audit_report.py: register, punctuation and quotes, units, and the four AI-style traits."""
+import re
+
+HAN = r"[\u4e00-\u9fff]"
+YEAR = r"(?:19|20)\d{2}[a-z]?"
+CITE_GROUP = re.compile(r"[（(][^()（）]*" + YEAR + r"[^()（）]*[)）]")
+UNITS = r"(?:km|cm|mm|nm|μm|m|kg|mg|g|Hz|kHz|MHz|GHz|ms|s|min|Pa|kPa|MPa|GPa|K|°C|mL|L|W|kW|MW|V|mV|kV|A|mA|dB|km/s|m/s|J|kJ|MJ)"
+STATS = re.compile(r"[pP]\s*[<=≤]|检验|置信|统计|test|confidence|CI\b|t\(|F\(|χ|chi")
+
+# Z2: register
+ZH_REGISTER = [
+    ("口语词", r"(?<![首成])都(?![市江])|只是|只能|只需|很(?![可难少])|把|再用|再将|可以|非常|挺|蛮|搞|弄|啥|咱们|其实|"
+              r"一下(?![降])|这么|那么|好多|有点|大家|我觉得"),
+    ("绝对化", r"最为|最重要|最主要|最集中|最佳|最好|最显著|最先进|最有效|首次|首创|填补.{0,4}空白|国际领先|国内领先|"
+              r"(?<!不)完全|绝对|毫无疑问|(?<!不)必然|充分证明|彻底"),
+    ("防御式", r"仅供参考|仅作参考|仅可作为|仍需谨慎|需谨慎对待|尚不能证实|不足以说明|有待商榷|仅为初步|难以定论"),
+]
+# Z4 / E2: the four traits of next-token prediction (language.md §4)
+ZH_AI = [
+    ("空洞安全词", r"具有(?:重要|深远|重大|一定)的?(?:意义|价值|作用)|"
+                  r"提供了?(?:新的?|有益的?|重要的?)(?:视角|思路|参考|借鉴|依据)|"
+                  r"奠定了?(?:坚实的?)?基础|至关重要|不可或缺|彰显|赋能|助力|扮演着?[^。]{0,10}角色|发挥着?(?:重要|关键|积极)作用|"
+                  r"深入探讨|全面提升|有效(?:提升|提高|改善|解决)|一定程度上|多方面|多维度|综合考虑|广泛关注|"
+                  r"随着[^。]{1,20}的(?:不断|快速|飞速)?发展|进行(?:了)?(?:分析|研究|讨论|计算|处理|对比|比较|统计)"),
+    ("对称递进", r"不是[^。；]{1,30}而是|与其说[^。]{1,30}不如说|不仅[^。]{1,30}(?:而且|更|还)|一方面[^。]*另一方面|"
+                r"从[^。，]{1,12}到[^。，]{1,12}再到|首先[^。]*。[^。]*其次"),
+    ("过度顺滑", r"值得注意的是|值得一提的是|需要指出的是|与此同时|——"),
+    ("助手腔", r"本(?:节|章|文)将(?:从|围绕|分|首先)|下面(?:将|我们)|接下来|让我们|我们来看|"
+              r"综上所述|总而言之|总的来说|由此可见|"
+              r"不难看出|可以看出|希望本文|希望能为|相信|您|请注意|取得了(?:良好|显著|较好)的?(?:效果|成果)|系统(?:、|地)?全面地?"),
+]
+ZH_LINKS = r"^(?:此外|另外|同时|与此同时|因此|然而|而且|并且|值得注意的是|需要指出的是|总之|综上)"
+EN_REGISTER = [
+    ("contraction", r"\b(?:don't|doesn't|can't|won't|isn't|aren't|it's|that's|we're|didn't|wasn't)\b"),
+    ("stacked hedge", r"\b(?:may potentially|could possibly|might possibly|may perhaps|seems to suggest|appears to indicate)\b"),
+    ("absolute claim", r"\b(?:prove[sd]?|for the first time|unprecedented|undoubtedly|clearly shows)\b"),
+]
+EN_AI = [
+    ("empty safe word", r"\b(?:delve[sd]?|pivotal|crucial|underscores?|showcases?|intricate|tapestry|realm|"
+                        r"meticulous(?:ly)?|"
+                        r"seamless(?:ly)?|leverag(?:e|es|ed|ing)|harness(?:es|ed|ing)?|groundbreaking|game-changer|"
+                        r"plays? an? (?:crucial|vital|pivotal|key|important) role|in the realm of|a testament to|"
+                        r"valuable insights?|significant implications|a wide (?:range|variety) of|paves? the way)\b"),
+    ("symmetric build-up", r"\bnot only\b[^.]{1,60}\bbut also\b|\bon the one hand\b|"
+                           r"\bfrom [^.,]{1,25} to [^.,]{1,25},? and "
+                           r"(?:even|ultimately|finally)\b|\bfirst(?:ly)?,[^.]*\. [^.]*\bsecond(?:ly)?,"),
+    ("over-smooth", r"\bit is worth noting\b|\bit should be noted\b|\bnotably,|\bimportantly,"),
+    ("assistant voice", r"\bin this section,? we will\b|\blet us\b|\bin summary\b|\bin conclusion\b|\boverall,|"
+                        r"\bwe hope\b|\bthis highlights\b|\bit is important to note\b|\bas we can see\b"),
+]
+EN_LINKS = r"^(?:Moreover|Furthermore|Additionally|In addition|However|Therefore|Thus|Consequently|Notably|" \
+           r"Importantly|" \
+           r"Overall|Meanwhile)\b"
+
+
+def ctx(text, m, n=14):
+    return "…" + text[max(0, m.start() - n): m.end() + n].replace("\n", " ") + "…"
+
+
+def check_language(items, lang, R, tex=False):
+    for kind, t, w in items:
+        if kind == "h":
+            if re.search(r"[?？]$", t) or re.search(r"[。.]$", t):
+                R.add("FAIL", "H1", w, f"heading is a question or sentence: {t}")
+            if re.search(r"[，,、；;：:！!]", t):
+                R.add("WARN", "H1", w, f"punctuation in heading: {t}")
+            if lang == "zh" and len(t) > 25 or lang == "en" and len(t.split()) > 15:
+                R.add("WARN", "H1", w, f"long heading: {t}")
+        if kind not in ("p", "cap", "h"):
+            continue
+        if lang == "zh":
+            check_zh_quotes(t, w, R, tex)
+        elif not re.search(HAN, t):
+            for m in re.finditer(r"[，。；：！？（）「」]", t):
+                R.add("WARN", "E1", w, f"full-width punctuation in English text {ctx(t, m, 8)}")
+        if kind == "h":
+            continue
+        if lang == "zh":
+            bare = CITE_GROUP.sub(lambda m: "（" + "x" * (len(m[0]) - 2) + "）", t)
+            bare = re.sub(r"(?<=式)\s*\([\w.\-]+\)", lambda m: "x" * len(m[0]), bare)  # 式(2.1) is the usual form
+            for m in re.finditer(rf"{HAN}[,;:?!(]|[)]{HAN}", bare):
+                R.add("WARN", "Z1", w, f"half-width punctuation {ctx(t, m, 6)}")
+            for code, rules in (("Z2", ZH_REGISTER), ("Z4", ZH_AI)):
+                for name, pat in rules:
+                    for m in re.finditer(pat, t):
+                        R.add("WARN", code, w, f"{name}「{m[0]}」{ctx(t, m)}")
+            if not tex:  # Word and Markdown: Word adds the CJK–Latin gap itself, a typed space doubles it
+                for m in re.finditer(rf"{HAN} +[\dA-Za-z$]|[\dA-Za-z%$] +{HAN}", t):
+                    R.add("WARN", "Z3", w, f"space between Chinese and Latin/digits {ctx(t, m, 6)}")
+            for m in re.finditer(rf"(?<![A-Za-z0-9.])\d+(?:\.\d+)?({UNITS})(?![A-Za-z0-9])", t):
+                R.add("WARN", "Z3", w, f"number and unit without a space {ctx(t, m, 6)}")
+        else:
+            for code, rules in (("E1", EN_REGISTER), ("E2", EN_AI)):
+                for name, pat in rules:
+                    for m in re.finditer(pat, t, re.I):
+                        R.add("WARN", code, w, f"{name} '{m[0]}' {ctx(t, m)}")
+        for m in re.finditer(r"显著|significant(?:ly)?", t):
+            near = t[max(0, m.start() - 120): m.end() + 120]
+            if not STATS.search(near):
+                R.add("WARN", "S1", w, f"「{m[0]}」without a statistical test nearby {ctx(t, m)}")
+        if kind == "cap" and lang == "zh" and t.rstrip().endswith("。"):
+            R.add("WARN", "F2", w, f"Chinese caption ends with 。: {t[:30]}")
+        if kind == "p" and re.match(r"^(资料来源|数据来源|来源)[：:]", t):
+            R.add("WARN", "F2", w, f"separate source line; put the citation in the caption: {t[:30]}")
+    check_smoothness(items, lang, R)
+
+
+def check_zh_quotes(t, w, R, tex):
+    """Chinese quotes: full-width curly “ ” outside and ‘ ’ inside, paired and facing the right way."""
+    for m in re.finditer(rf"{HAN}[\"']|[\"']{HAN}", t):
+        R.add("FAIL", "Z1", w, f"straight quote in Chinese text {ctx(t, m)} → “ ” ‘ ’")
+    if tex:
+        for m in re.finditer(rf"``[^`']{{0,40}}{HAN}[^`']{{0,40}}''", t):
+            R.add("FAIL", "Z1", w, f"LaTeX English quotes around Chinese text {ctx(t, m, 4)} → “ ”")
+    for m in re.finditer(r"[「」『』]", t):
+        R.add("WARN", "Z1", w, f"corner bracket {ctx(t, m, 6)} → “ ” ‘ ’")
+    depth = 0
+    for m in re.finditer(r"[“”‘]", t):
+        if m[0] == "‘":
+            if depth == 0 and re.search(HAN, t[m.end(): m.end() + 4]):
+                R.add("WARN", "Z1", w, f"single quotes outside {ctx(t, m, 8)}: “ ” outside, ‘ ’ inside")
+            continue
+        if (m[0] == "“") == (depth == 1):
+            R.add("FAIL", "Z1", w, f"unpaired or reversed quote {ctx(t, m, 8)}: “ opens, ” closes")
+            depth = 0
+            continue
+        depth ^= 1
+    if depth:
+        R.add("FAIL", "Z1", w, f"“ never closed: {t[:24]}…")
+
+
+def check_smoothness(items, lang, R):
+    """Over-smooth prose: paragraphs that open with linking words, sentence after sentence."""
+    links, split = (ZH_LINKS, r"(?<=[。！？；])") if lang == "zh" else (EN_LINKS, r"(?<=[.!?;])\s+")
+    paras = [(t, w) for k, t, w in items if k == "p" and len(t) > 40]
+    opening = [w for t, w in paras if re.match(links, t)]
+    if len(paras) >= 5 and len(opening) >= 0.3 * len(paras):
+        R.add("WARN", "Z4" if lang == "zh" else "E2", "", f"过度顺滑: {len(opening)} of {len(paras)} paragraphs open "
+              "with a linking word; let the content carry the logic")
+    for t, w in paras:
+        n = sum(bool(re.match(links, s.strip())) for s in re.split(split, t))
+        if n >= 3:
+            R.add("WARN", "Z4" if lang == "zh" else "E2", w, f"过度顺滑: {n} sentences open with a linking word: "
+                  f"{t[:24]}…")

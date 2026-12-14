@@ -90,6 +90,7 @@ def test_build_example(tmp_path):
     assert "Courier" not in fonts and "MS Mincho" not in fonts
     audit = run("audit_report.py", docx)
     assert audit.returncode == 0, audit.stdout
+    assert 'w:hAnsi="宋体"' in xml                              # “ ” set in the Chinese font, not as English quotes
 
 
 def test_build_thesis_front_matter(tmp_path):
@@ -207,7 +208,7 @@ def test_audit_language_warnings(tmp_path):
 
 # 参考文献 {-}
 """)
-    for code in ("H1", "口语词", "防御式", "AI 味", "Z3", "S1"):
+    for code in ("H1", "口语词", "防御式", "空洞安全词", "过度顺滑", "Z3", "S1"):
         assert code in out, code
 
 
@@ -233,6 +234,62 @@ Oke T R, 1982. The energetic basis of the urban heat island[J]. QJRMS, 108(455):
 def test_audit_english(tmp_path):
     _, out = audit(tmp_path, "# Introduction\nWe delve into this crucial topic. It's novel.\n", "e.md")
     assert "contraction" in out and "delve" in out
+
+
+def test_audit_four_ai_traits(tmp_path):
+    _, out = audit(tmp_path, """# 引言
+城市公园的降温不仅改变了园内气温，而且影响周边街区，具有重要意义。本节将从三个方面介绍。综上所述，结果良好。
+
+# 参考文献 {-}
+""")
+    for name in ("空洞安全词", "对称递进", "助手腔"):
+        assert name in out, name
+    para = "此外，公园降温随面积增大，边界外的降温范围也更大，这一规律在多个城市的观测中都能看到。"
+    _, out = audit(tmp_path, "# 引言\n" + "\n\n".join([para] * 5) + "\n\n# 参考文献 {-}\n", "s.md")
+    assert "5 of 5 paragraphs open with a linking word" in out
+    _, out = audit(tmp_path, "# Introduction\nThis study not only maps the effect but also explains it. "
+                   "In summary, we hope this helps.\n", "e.md")
+    assert "symmetric build-up" in out and "assistant voice" in out
+
+
+def test_audit_chinese_quotes(tmp_path):
+    code, out = audit(tmp_path, """# 引言
+所谓”冷岛”是指公园内部，其‘边界’另有定义，「范围」不同，“降温距离未闭合。
+
+# 参考文献 {-}
+""")
+    assert code == 1 and "unpaired or reversed quote" in out and "never closed" in out
+    assert "single quotes outside" in out and "corner bracket" in out
+
+
+def test_audit_numeric_citations_superscript(tmp_path):
+    from docx import Document
+    doc = Document()
+    doc.add_heading("引言", 1)
+    p = doc.add_paragraph("城市热岛已有大量研究")
+    p.add_run("[1]").font.superscript = True
+    p.add_run("，文献[2]给出了公园的降温距离。")
+    doc.add_heading("参考文献", 1)
+    doc.add_paragraph("[1] Oke T R. The energetic basis of the urban heat island[J]. QJRMS, 1982, 108(455): 1-24.")
+    doc.add_paragraph("[2] Bowler D E. Urban greening to cool towns and cities[J]. LUP, 2010, 97(3): 147-155.")
+    doc.save(tmp_path / "n.docx")
+    r = run("audit_report.py", tmp_path / "n.docx")
+    assert "numeric citation not superscript: [2]" in r.stdout
+    assert "not superscript: [1]" not in r.stdout
+    assert "citation number used as a word" in r.stdout
+    r = run("audit_report.py", tmp_path / "n.docx", "--inline-numeric")
+    assert "C3" not in r.stdout
+
+
+def test_audit_flags_drawn_diagrams(tmp_path):
+    code, out = audit(tmp_path, "# 方法\n流程如下。\n\n```mermaid\ngraph LR; A-->B\n```\n\n# 参考文献 {-}\n")
+    assert code == 1 and "F4" in out
+    tex = tmp_path / "m.tex"
+    tex.write_text("\\begin{document}\n\\section{方法}\n流程见下图。\n\\begin{tikzpicture}\\node{A};"
+                   "\\end{tikzpicture}\n\\begin{tikzpicture}\\begin{axis}\\addplot{x};\\end{axis}"
+                   "\\end{tikzpicture}\n\\end{document}\n", encoding="utf-8")
+    r = run("audit_report.py", tex)
+    assert r.stdout.count("F4") == 1     # the pgfplots axis plots data
 
 
 # ---------------------------------------------------------------- check_pdf

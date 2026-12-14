@@ -10,6 +10,8 @@ Per page it reports the blank space left at the bottom of the text block and fla
   FAIL  a page that holds only figures or tables (no body text)
   FAIL  a figure or table that interrupts a paragraph: the previous page ends mid-sentence
         and the text after the float continues that sentence
+  FAIL  a caption split from its float: a figure caption at the top of a page under a figure on the
+        previous page, or a table caption at the bottom of a page with its table on the next
   WARN  a gap of more than --gap cm (default 4) that is not the end of a chapter
   WARN  fallback or non-embedded fonts (the fonts you asked for are not installed)
 Exit code 1 when there is a FAIL.
@@ -125,6 +127,12 @@ def check(pdf, gap_cm, first):
                     and abs(prev_txt[-1][5] - body_size) < 0.6 and after and abs(after[0][2] - left) < 3:
                 flags.append("FAIL float at the top of the page interrupts a paragraph running over from the "
                              f"previous page (…{prev_txt[-1][4][-12:]})")
+        if i > 0 and body[i - 1] and bx[0][3] == "txt" and re.match(r"\s*(图|Fig)", bx[0][4]) \
+                and CAPTION.match(bx[0][4]) and body[i - 1][-1][3] == "img":
+            flags.append(f"FAIL caption {CAPTION.match(bx[0][4])[0]} is on a different page from its figure")
+        last = bx[-1]
+        if last[3] == "txt" and re.match(r"\s*(表|Table)", last[4]) and CAPTION.match(last[4]) and nxt:
+            flags.append(f"FAIL table caption {CAPTION.match(last[4])[0]} at the bottom of the page, table on the next")
         if gap > gap_cm and not next_is_chapter and i + 1 < len(body):
             flags.append(f"WARN {gap:.1f} cm blank at the bottom")
         fails += sum(f.startswith("FAIL") for f in flags)

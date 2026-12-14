@@ -36,6 +36,9 @@
   F18 示例残留、假人名/内部协作元标签("成员A""（本部分）""衔接第×部分""课堂展示")、封面多日日期区间或信息留空(WARN)
   F19 非有限数值与未展开占位符: 屏上、表格或备注中的 NaN/±Inf(可用 --allow-nan 豁免)及未展开的 {var} 格式串(FAIL);
       以及当前页所用母版/版式组合对象里残留的"单击添加您的标题"等提示文字(FAIL)
+  F20 露馅(屏上与讲稿, FAIL): 对话残留("根据您提供的资料""以下是修改后的""as an AI""let me know")、
+      未填的占位("[此处插入图]""××大学""TODO")、讲稿里的时长和动作提示("（约 60 秒）""[停顿]""演讲者提示")、
+      没转换的 Markdown 标记(** == #)
 
 只覆盖上面这些格式和文字检查; 论证是否成立、数字是否有出处, 要靠出处核对和换一双眼睛的审阅。
 """
@@ -121,6 +124,29 @@ KPI_NUM_RE = re.compile(r'^[≈~<>±]?\s*\d[\d.,]*\s*[%+×xX万亿元人家个�
 DIVIDER_KW_RE = re.compile(r'^(目录|汇报目录|汇报提纲|提纲|CONTENTS|Outline|谢谢.*|致谢|感谢.*|.*批评指正.*|Backup|The end!?|'
                            r'Thank you.*|Thanks!?|Questions\??)$', re.I)
 BACKUP_NOTES_RE = re.compile(r'^\s*(\[≤ \d+:\d{2}\]\s*)?(备用|Backup)', re.I)
+# F20 giveaways (script-and-citations.md 一.6): traces of a chat, a generator or a template on screen or in the notes
+GIVEAWAY_RE = re.compile(
+    r'(根据(?:您|你)|按照?(?:您|你)的|(?:您|你)(?:提供|给出|上传|发来|要求)的?|'
+    r'(?:根据|按照)(?:所|你|您)?提供的(?:资料|材料|文件|内容|信息)|以下是(?:修改|修订|润色|改写|整理|生成|撰写|完善|优化)后?的|'
+    r'希望[^。]{0,8}对(?:你|您)有所?帮助|(?:可以|请|随时)告诉我|作为(?:一个|一名)?(?:AI|人工智能|语言模型|大模型|助手)|'
+    r'知识截止|截至我(?:的|所)|我(?:无法|不能)(?:访问|浏览|联网|查看原文)|'
+    r'\[(?:此处|在此|插入|请|待|TODO|TBD)[^\]]{0,20}\]|【[^】]{0,20}(?:插入|此处|待补|待填|请填|替换)[^】]{0,20}】|'
+    r'此处(?:可|应|需|请)?(?:插入|补充|添加|放置|填写|替换)|待(?:补充|填写)|'
+    r'(?<![A-Za-z])(?:XXX?|xxx?|××+)(?:大学|学院|学校|公司|市|省|县|老师|同学|年|月|日)|'
+    r'(?:虚构|编造)的?数据|'
+    r'演讲者提示|讲稿[：:]|Speaker notes?:|'
+    r'\[(?:停顿|指向|翻页|点击|pause|click)[^\]]{0,12}\]|'
+    r'\*\*[^*\n]+\*\*|==[^=\n]+==|^#{1,6}\s|'
+    r'\bas an AI\b|\bas a (?:large )?language model\b|\bknowledge cut-?off\b|\bas of my last (?:update|training)\b|'
+    r'\bI (?:cannot|can\'t|do not|don\'t) (?:access|browse)\b|'
+    r'\bhere(?: is|\'s) (?:the|a|your) (?:revised|updated|rewritten|polished|improved|edited)\b|'
+    r'\b(?:based on|from) (?:the|your) (?:provided|uploaded|attached) (?:materials?|data|documents?|files?|information|text)\b|'
+    r'\byou (?:provided|uploaded|requested)\b|\blet me know\b|\bI hope (?:this|it) helps\b|\bfeel free to\b|'
+    r'\[(?:insert|add|placeholder|TODO|TBD|your|author name)[^\]]{0,30}\]|\bTODO\b|\bTBD\b|\bYour Name\b|'
+    r'\b(?:University|Department) of XX?X?\b)',
+    re.I | re.M,
+)
+TIMING_CUE_RE = re.compile(r'[(（]\s*(?:约|about|~)?\s*\d+\s*(?:秒|分钟|s|sec|min)\s*[)）]', re.I)  # notes only
 PLACEHOLDER_RE = re.compile(r'(Title in here|Click to add|Lorem ipsum|单击此处添加|单击添加|点击此处添加|点击添加|输入标题)', re.I)
 NONFINITE_RE = re.compile(r'(?<![A-Za-z])(?:[+-]?nan(?![A-Za-z])|[+-]inf(?![A-Za-z])|(?<=[=≈≤≥(\s])inf(?![A-Za-z]))', re.I)
 UNEXPANDED_FMT_RE = re.compile(r'\{[A-Za-z_][A-Za-z0-9_]*(?::[^{}]+)?\}')
@@ -940,6 +966,14 @@ def main():
             if has_stepbar and has_top_logo:
                 W('顶栏同时放了步骤条与右上角校徽，显得拥挤: 建议二选一（校徽只留封面，内容页右侧专留给步骤条贴边对齐）')
             kicker_seq.append((i, left_kicker, has_stepbar))
+        for where, txt in (('屏上', screen), ('讲稿', notes)):
+            leaks = {m.group(0) for m in GIVEAWAY_RE.finditer(txt)}
+            if where == '讲稿':  # "(30 s)" on screen can be a parameter; in the notes it is a timing cue
+                leaks |= {m.group(0) for m in TIMING_CUE_RE.finditer(txt)}
+            leaks = sorted(leaks)
+            if leaks:
+                P(f'{where}露馅(一眼看出不是讲者自己写的): {"、".join(leaks)}; 删掉对话残留、提示语和未填的占位, '
+                  '缺的信息问用户')
         if EMOJI_RE.search(screen):
             P(f'屏上有 emoji/装饰符号: {"".join(sorted(set(EMOJI_RE.findall(screen))))}')
         if CN_HALF_PUNCT_RE.search(screen):

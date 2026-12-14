@@ -305,6 +305,27 @@ class LayoutAndNotesTests(unittest.TestCase):
         self.assertIn("[页1–4] 连续 4 页顶部全为整句结论/设问标题", result)
         self.assertNotIn('中圆点"·"拼接', result)
 
+    def test_audit_fails_giveaways_on_screen_and_in_notes_but_not_parameters(self):
+        prs = H.new_presentation()
+        s = H.content_slide(prs, "数据与方法", "降温幅度随距离指数衰减", None,
+                            "以下是修改后的讲稿（约 60 秒）。根据您提供的资料，大型公园的降温距离更长。")
+        H.add_picture_fit(s, str(self.fig), 0.5, H.TOP, 6.0, 4.5, ha="l")
+        H.add_textbox(s, 7.0, H.TOP, 5.8, 1.5, "××大学样地 [此处插入图2]", size=20)
+        s2 = H.content_slide(prs, "数据与方法", "时间窗长度不改变衰减距离", None, self.notes)
+        H.add_picture_fit(s2, str(self.fig), 0.5, H.TOP, 6.0, 4.5, ha="l")
+        H.add_textbox(s2, 7.0, H.TOP, 5.8, 1.5, "滑动时间窗（30 s）", size=20)
+        out = self.dir / "giveaway.pptx"
+        H.save(prs, str(out))
+        result = subprocess.run([sys.executable, str(SCRIPTS / "audit_deck.py"), str(out)],
+                                text=True, capture_output=True).stdout
+        self.assertIn("[页1] 屏上露馅", result)
+        self.assertIn("××大学", result)
+        self.assertIn("[此处插入图2]", result)
+        self.assertIn("[页1] 讲稿露馅", result)
+        for hit in ("以下是修改后的", "根据您", "（约 60 秒）"):
+            self.assertIn(hit, result)
+        self.assertNotIn("[页2] 屏上露馅", result)
+
     def test_audit_flags_repeated_same_position_slots_and_allows_varied_layouts(self):
         # 1) Cookie-cutter bottom takeaway strip + identical right column across 4 content slides -> WARN
         prs = H.new_presentation()

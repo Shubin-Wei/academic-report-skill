@@ -5,6 +5,7 @@
     python audit_report.py report.docx      # any Word file
     python audit_report.py main.tex         # LaTeX (follows \\input/\\include; reads main.log if present)
     python audit_report.py report.md --lang en   # force the language (default: detected)
+    python audit_report.py report.md --max-numbers 4   # numeric values allowed per paragraph (default 5)
 
 Checks (FAIL must be fixed; each WARN is read in context and either fixed or kept for a reason):
   C1 citations ↔ reference list: every citation has an entry and every entry is cited (FAIL);
@@ -12,13 +13,18 @@ Checks (FAIL must be fixed; each WARN is read in context and either fixed or kep
   C2 Chinese text mixing "Smith 等" and "Smith et al." (WARN)
   F1 every figure and table is mentioned in the text (FAIL) and first mentioned before it appears (WARN)
   F2 captions: numbering in order (FAIL); Chinese caption ending in 。, separate 资料来源 lines (WARN)
-  H1 headings: questions or full stops (FAIL); longer than 25 characters / 15 words (WARN)
+  H1 headings: questions or full stops (FAIL); other punctuation, longer than 25 characters / 15 words (WARN)
+  N1 a paragraph carrying more than --max-numbers numeric values (WARN): describe the pattern in words and
+     keep the key numbers; lists of values belong in a table (citations, figure/equation/section numbers,
+     years and inline maths are not counted)
   Z1 straight quotes "" '' in Chinese text (FAIL); half-width ,;:?!() between Chinese characters (WARN)
   Z2 colloquial words, absolute claims, defensive hedges, AI-style phrases (WARN, with context)
   Z3 number and unit without a space, e.g. 5km; in Word/Markdown, a typed space between Chinese and Latin
      letters or digits (WARN; Word inserts that gap itself)
   S1 "显著/significant" with no statistical test nearby (WARN)
   E1 English: contractions, AI-style words, stacked hedges (WARN)
+The summary line also gives the abstract length and keyword count when there is an abstract, and the
+numeric values per 1000 characters of text.
 Exit code 1 when there is a FAIL.
 """
 import argparse
@@ -53,6 +59,8 @@ EN_RULES = [
 ]
 UNITS = r"(?:km|cm|mm|nm|μm|m|kg|mg|g|Hz|kHz|MHz|GHz|ms|s|min|Pa|kPa|MPa|GPa|K|°C|mL|L|W|kW|MW|V|mV|kV|A|mA|dB|km/s|m/s|J|kJ|MJ)"
 CITE_GROUP = re.compile(r"[（(][^()（）]*" + YEAR + r"[^()（）]*[)）]")
+NUM = re.compile(r"\d+(?:[.,]\d+)*(?:\s*(?:--|[–~～\-])\s*\d+(?:[.,]\d+)*)?")  # a range counts once
+ABSTRACT = {"摘要", "摘　要", "中文摘要", "abstract"}
 STATS = re.compile(r"[pP]\s*[<=≤]|检验|置信|统计|test|confidence|CI\b|t\(|F\(|χ|chi")
 
 
@@ -153,6 +161,8 @@ def read_tex(path):
     s = re.sub(r"\\begin\{(figure|table)\*?\}(.*?)\\end\{\1\*?\}", float_env, s, flags=re.S)
     s = re.sub(r"\\begin\{(equation|align|gather|multline|lstlisting|verbatim)\*?\}.*?\\end\{\1\*?\}", " ", s,
                flags=re.S)
+    s = re.sub(r"\\begin\{(tabular|tabularx|titlepage)\*?\}.*?\\end\{\1\*?\}", " ", s, flags=re.S)  # cover tables
+    s = strip_commands(s, SETUP_COMMANDS)
     s = re.sub(r"\$\$.*?\$\$|\\\[.*?\\\]", " ", s, flags=re.S)
     s = re.sub(r"(?<!\\)\$[^$]*\$", "X", s)
 
@@ -175,6 +185,30 @@ def read_tex(path):
         if len(text) > 15:
             items.append(("p", text, where))
     return items
+
+
+SETUP_COMMANDS = ("definecolor", "colorlet", "lstset", "lstdefinestyle", "lstdefinelanguage", "newcommand",
+                  "renewcommand", "ctexset", "captionsetup", "hypersetup", "setlength", "setcounter")
+
+
+def strip_commands(s, names):
+    """Drop set-up commands with all their [..] and {..} arguments (colour codes are not numbers in the text)."""
+    out, pos = [], 0
+    for m in re.finditer(r"\\(?:" + "|".join(names) + r")\*?(?![A-Za-z])", s):
+        if m.start() < pos:
+            continue
+        out.append(s[pos:m.start()])
+        j = m.end()
+        while True:
+            k = j + len(s[j:]) - len(s[j:].lstrip())
+            if k < len(s) and s[k] == "{":
+                j = k + 1 + len(braced(s, k + 1)) + 1
+            elif k < len(s) and s[k] == "[":
+                j = s.find("]", k) + 1 or len(s)
+            else:
+                break
+        pos = j
+    return "".join(out) + s[pos:]
 
 
 def braced(s, i):
@@ -218,6 +252,8 @@ def check_language(items, lang, R, tex=False):
         if kind == "h":
             if re.search(r"[?？]$", t) or re.search(r"[。.]$", t):
                 R.add("FAIL", "H1", w, f"heading is a question or sentence: {t}")
+            if re.search(r"[，,、；;：:！!]", t):
+                R.add("WARN", "H1", w, f"punctuation in heading: {t}")
             if lang == "zh" and len(t) > 25 or lang == "en" and len(t.split()) > 15:
                 R.add("WARN", "H1", w, f"long heading: {t}")
             continue
@@ -250,6 +286,43 @@ def check_language(items, lang, R, tex=False):
             R.add("WARN", "F2", w, f"Chinese caption ends with 。: {t[:30]}")
         if kind == "p" and re.match(r"^(资料来源|数据来源|来源)[：:]", t):
             R.add("WARN", "F2", w, f"separate source line; put the citation in the caption: {t[:30]}")
+
+
+def numbers(t):
+    """Numeric values a reader has to take in: not citations, cross-references, list markers, years or maths."""
+    t = re.sub(r"(?<!\\)\$[^$]*\$", " ", t)
+    t = CITE_GROUP.sub(" ", t)
+    t = re.sub(r"\[\d+(?:\s*[,，\-–]\s*\d+)*\]", " ", t)
+    t = MENTION.sub(" ", t)
+    t = re.sub(r"(?:式|Eq\.?|Equation)\s*[（(][\w.\-]+[)）]|第\s*\d+\s*[章节部分条项]|\d+(?:\.\d+)*\s*节|"
+               r"(?:Section|Chapter|Sect\.)\s*\d+(?:\.\d+)*|[（(]\d+[)）]|^\s*\d+[.、]\s|"
+               r"(?:19|20)\d{2}\s*年(?:\s*\d{1,2}\s*月)?(?:\s*\d{1,2}\s*日)?|\b(?:19|20)\d{2}\b", " ", t)
+    return NUM.findall(t)
+
+
+def check_numbers(items, R, limit):
+    for kind, t, w in items:
+        if kind == "p" and len(found := numbers(t)) > limit:
+            R.add("WARN", "N1", w, f"{len(found)} numeric values in one paragraph ({', '.join(found[:6])}…): "
+                  f"{t[:24]}…")
+
+
+def abstract_stats(items, lang):
+    """(length, keyword count) of the first abstract, or None."""
+    for i, (k, t, _) in enumerate(items):
+        if k == "h" and t.strip().lower() in ABSTRACT:
+            body, kw = [], 0
+            for k2, t2, _ in items[i + 1:]:
+                if k2 == "h":
+                    break
+                if m := re.match(r"^\**\s*(关键词|关键字|Key\s*words)\s*[：:]\**\s*(.*)", t2, re.I):
+                    kw = len([x for x in re.split(r"[，,；;]", m[2].replace("*", "")) if x.strip()])
+                elif k2 == "p":
+                    body.append(t2)
+            text = " ".join(body)
+            n = len(re.findall(HAN, text)) if lang == "zh" else len(text.split())
+            return n, kw
+    return None
 
 
 def ref_key(entry):
@@ -406,6 +479,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
     ap.add_argument("--lang", choices=["zh", "en"])
+    ap.add_argument("--max-numbers", type=int, default=5, help="numeric values allowed per paragraph")
     a = ap.parse_args()
     path = Path(a.file).resolve()
     items = read(path)
@@ -416,11 +490,18 @@ def main():
     check_etal(items, lang, R)
     check_citations(items, R)
     check_floats(items, R)
+    check_numbers(items, R, a.max_numbers)
     if path.suffix == ".tex":
         check_tex_log(path, R)
     print("\n".join(R.lines))
     refs = sum(k in ("ref", "bibkey") for k, _, _ in items)
-    print(f"\n{path.name}: {han} Chinese characters, {words} English words in the text, {refs} references; "
+    nums = sum(len(numbers(t)) for k, t, _ in items if k == "p")
+    size = han if lang == "zh" else words * 5
+    extra = f"{nums * 1000 / size:.1f} numeric values per 1000 {'characters' if lang == 'zh' else 'letters'}" \
+        if size else ""
+    if ab := abstract_stats(items, lang):
+        extra += f"; abstract {ab[0]} {'characters' if lang == 'zh' else 'words'}, {ab[1]} keywords"
+    print(f"\n{path.name}: {han} Chinese characters, {words} English words in the text, {refs} references; {extra}; "
           f"{R.fails} FAIL, {len(R.lines) - R.fails} WARN")
     sys.exit(1 if R.fails else 0)
 

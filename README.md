@@ -4,9 +4,9 @@ English | [简体中文](README.zh-CN.md)
 
 An agent skill for academic written reports: course reports, literature reviews, lab reports, homework, course design and project reports, research proposals, reading and internship reports, bachelor's and master's theses, and journal manuscripts, in Chinese or English. It follows the open [Agent Skills](https://agentskills.io) format and works with Claude Code, Codex, Antigravity (agy), Gemini CLI, Cursor, GitHub Copilot, OpenCode and other agents that read `SKILL.md`.
 
-![Example report built with academic-report](assets/preview.png)
+![Example report built with academic-report](assets/preview-en.png)
 
-*The same example report (simulated data) built as Word (top, `build_docx.py`) and LaTeX (bottom, `assets/latex/zh`): cover, methods with a numbered equation, results with figure, note and three-line table, GB/T 7714 reference list.*
+*The English example (simulated data) built with `build_docx.py` as a course report (top: cover, methods with a numbered equation, results with figure, note and three-line table, APA 7 reference list) and, from the same text, as a journal manuscript (bottom: title page, double spacing, line numbers, figure captions at the end). The Chinese example, in Word and LaTeX, is shown in the [Chinese README](README.zh-CN.md).*
 
 It runs the whole process, not only the typesetting:
 
@@ -116,7 +116,8 @@ skills/academic-report/
   assets/
     docx/                  starter report.toml and report.md
     latex/zh/              main.tex (chapters), article.tex (no chapters), reportstyle.sty, chapters/, refs.bib
-examples/                  one report built both ways (simulated data, real references)
+examples/                  one report (simulated data, real references): docx/ and latex/ in Chinese, docx-en/ in English as
+                           a course report and a journal manuscript; scripts/ draws the figures and these previews
 tests/                     python -m pytest tests
 .claude-plugin/            Claude Code plugin manifest
 ```

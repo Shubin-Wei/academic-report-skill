@@ -109,7 +109,8 @@ skills/academic-report/
   assets/
     docx/                  report.toml、report.md 起步文件
     latex/zh/              main.tex（分章）、article.tex（不分章）、reportstyle.sty、chapters/、refs.bib
-examples/                  同一份报告的 Word 版与 LaTeX 版（模拟数据，文献真实并已核实）
+examples/                  同一份报告（模拟数据，文献真实并已核实）：docx/、latex/ 为中文 Word 版和 LaTeX 版，
+                           docx-en/ 为英文课程报告和期刊稿件版；scripts/ 生成图和 README 预览图
 tests/                     python -m pytest tests
 .claude-plugin/            Claude Code 插件清单
 ```

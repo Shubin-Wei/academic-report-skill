@@ -8,7 +8,7 @@ The cooling effect of an urban park extends beyond its boundary and weakens with
 
 # Introduction
 
-Urban surfaces change the surface energy balance and keep cities warmer than their rural surroundings, forming the urban heat island (Oke, 1982). Adding green space is a common way to mitigate it, and field evidence of the cooling by urban greening has been reviewed systematically (Bowler et al., 2010). A park cools not only itself but also the air some distance beyond its boundary; studies of this effect fall into three groups by their data: remote sensing, field measurements and numerical simulations (Aram et al., 2019).
+Urban surfaces change the surface energy balance and keep cities warmer than their rural surroundings, forming the urban heat island (Oke, 1982). Adding green space is a common way to mitigate it, and field evidence of the cooling by urban greening has been reviewed systematically (Bowler et al., 2010). The cooling of a park extends some distance beyond its boundary; studies of this effect fall into three groups by their data: remote sensing, field measurements and numerical simulations (Aram et al., 2019).
 
 Earlier work has compared the cool-island intensity of city parks and their efficiency in mitigating the heat island (Chang et al., 2007; Feyisa et al., 2014), and the decline of cooling with distance from the boundary is often used to delimit the area a park cools. The studies define this “cooling distance” differently, some where the cooling vanishes and others where it falls below a threshold, so their results are hard to compare.
 

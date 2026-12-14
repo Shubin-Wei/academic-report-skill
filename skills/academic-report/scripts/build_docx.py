@@ -194,8 +194,10 @@ class Builder:
                 for run in r:
                     run.bold = bold is not None or None
                     run.italic = ital is not None or None
-                    run.font.superscript = sup is not None or None
-                    run.font.subscript = sub is not None or None
+                    if sup is not None:  # superscript and subscript share w:vertAlign: set only the one used
+                        run.font.superscript = True
+                    elif sub is not None:
+                        run.font.subscript = True
                     if code is not None:
                         set_fonts(run._r, self.f["mono"])
             pos = m.end()
@@ -301,10 +303,13 @@ class Builder:
             d.add_paragraph().paragraph_format.space_before = Pt(60)
             t = d.add_table(rows=len(fields), cols=2)
             t.alignment, t.autofit = WD_TABLE_ALIGNMENT.CENTER, False
-            t.columns[0].width, t.columns[1].width = Cm(2.6), Cm(7.5)  # grid widths: LibreOffice reads these
+            # label column wide enough for the longest label on one line (15 pt: ~0.56 cm per CJK character)
+            lw = Cm(max(2.6, max(0.56 * len(HAN.findall(k)) + 0.3 * len(HAN.sub("", k)) for k, _ in fields) + 0.4))
+            t.columns[0].width, t.columns[1].width = lw, Cm(7.5)  # grid widths: LibreOffice reads these
             for row, (k, v) in zip(t.rows, fields):
-                row.cells[0].width, row.cells[1].width = Cm(2.6), Cm(7.5)
-                for cell, text, al in ((row.cells[0], k, WD_ALIGN_PARAGRAPH.DISTRIBUTE),
+                row.cells[0].width, row.cells[1].width = lw, Cm(7.5)
+                spread = WD_ALIGN_PARAGRAPH.DISTRIBUTE if HAN.search(k) else WD_ALIGN_PARAGRAPH.LEFT  # 学　号 / ID
+                for cell, text, al in ((row.cells[0], k, spread),
                                        (row.cells[1], v, WD_ALIGN_PARAGRAPH.CENTER)):
                     p = cell.paragraphs[0]
                     p.alignment, p.paragraph_format.first_line_indent = al, Pt(0)
@@ -342,6 +347,8 @@ class Builder:
         lvl, text, num = b["level"], b["text"], b.get("num")
         self.in_refs = text.strip().lower() in REF_HEADINGS
         if "toc" in b["attr"]:
+            if self.cfg["kind"] == "manuscript":  # journals have no table of contents
+                return
             self.open_chapter(None, text)
             self.doc.add_paragraph(text or self.L["toc"], style="TOC Title")
             toc = self.doc.add_paragraph()
@@ -471,6 +478,11 @@ class Builder:
         if self.in_refs:
             self.runs(self.doc.add_paragraph(style="Reference"), text, refs=True)
         elif self.after_float and re.match(r"^(注|Note)[：:]", text):
+            if self.after_float == "fig" and self.captions and self.cfg["kind"] == "manuscript" \
+                    and not self.cfg.get("manuscript", {}).get("embed_figures", False):
+                cap = self.captions[-1].rstrip()  # the figure is listed at the end, and so is its note
+                self.captions[-1] = cap + ("" if cap.endswith((".", "。")) else ".") + " " + XREF.sub(self.xref, text)
+                return
             self.runs(self.doc.add_paragraph(style="Note"), text)
         else:
             self.runs(self.doc.add_paragraph(), text)
@@ -510,7 +522,7 @@ class Builder:
                     "break": lambda b: self.page_break()}
         for k, b in blocks:
             handlers[k](b)
-            self.after_float = k in ("fig", "tab")
+            self.after_float = k if k in ("fig", "tab") else ""
         if self.captions:
             self.page_break()
             self.doc.add_paragraph("Figure captions", style="Heading 1")

@@ -11,7 +11,7 @@ An agent skill for academic presentations: group meetings, conference talks, cou
 It does more than generate slides. It runs the whole process:
 
 - **One message, one judgement per slide**: the outline starts from the sentence the audience should take home and the question it answers; the question gets its own slide, and the conclusion slide answers it point by point, ends with what it means or what comes next, and keeps the key figure on screen during questions.
-- **Assertion–evidence slides**: result slides pair a scoped finding with its evidence. Methods and location slides can use descriptive titles (Alley & Neeley 2005; Garner & Alley 2013).
+- **Rhythmic, written-academic headlines**: data, location, method and raw-comparison slides use crisp academic noun phrases, while key findings and section closers use scoped written assertions—avoiding formulaic sentence headlines on every page and keeping colloquial/spoken phrasing in the speaker notes rather than on screen.
 - **Structure before formatting**: you confirm the topic, the outline and the first draft; confirmed structure is revisited only when it changes. Group meetings get a light process, defences the full one.
 - **The researcher's judgement**: before starting, the skill asks what you most want the audience to remember, what surprised you, and where you expect to be challenged; the script tells the choices and surprises, not only the results.
 - **Reading published figures**: show matched detail crops with a locator, check axes and timing before comparing profiles, and distinguish observations from interpretations. See the [figure guide](skills/academic-ppt/references/paper-figures.md).

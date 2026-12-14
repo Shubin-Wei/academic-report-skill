@@ -61,6 +61,13 @@ $$ a = b $$ {#eq:e}
     assert number(parse(md), "chapter-dash")["fig:b"] == "2-1"
 
 
+def test_appendix_numbering():
+    md = "# A\n![a](a.png){#fig:a}\n\n# B {appendix}\n![b](b.png){#fig:b}\n"
+    assert number(parse(md))["fig:b"] == "A.1"
+    assert number(parse(md), "chapter", "")["fig:b"] == "A1"
+    assert number(parse(md), "global") == {"fig:a": "1", "fig:b": "A.1"}  # appendices restart with a letter
+
+
 def test_comment_block_is_skipped():
     blocks = parse("<!--\n![x](missing.png)\n-->\n\ntext")
     assert blocks == [("p", {"text": "text"})]
@@ -83,6 +90,46 @@ def test_build_example(tmp_path):
     assert "Courier" not in fonts and "MS Mincho" not in fonts
     audit = run("audit_report.py", docx)
     assert audit.returncode == 0, audit.stdout
+
+
+def test_build_thesis_front_matter(tmp_path):
+    (tmp_path / "report.toml").write_text("""title = "题目"
+[page]
+front_numbering = "upperRoman"
+appendix_sep = ""
+[headings]
+h3 = { font = "宋体", bold = true, indent = 2, space = 0.5 }
+[title_page]
+fields = [["姓名", ""]]
+[declaration]
+title = "原创性声明"
+text = "声明原文。"
+""", encoding="utf-8")
+    (tmp_path / "report.md").write_text("""# 摘要 {-}
+摘要。
+
+# ABSTRACT {-}
+Abstract.
+
+# 绪论
+## 背景
+### 现状
+正文。
+
+# 参考文献 {-}
+[1] A. One[J]. J, 2020.
+
+# 代码 {appendix}
+![附图](f.png){#fig:x width=0.3}
+""", encoding="utf-8")
+    shutil.copy(ROOT / "examples" / "figures" / "decay.png", tmp_path / "f.png")
+    r = run("build_docx.py", tmp_path / "report.toml")
+    assert r.returncode == 0, r.stderr
+    z = zipfile.ZipFile(tmp_path / "report.docx")
+    xml, styles = z.read("word/document.xml").decode(), z.read("word/styles.xml").decode()
+    assert 'w:fmt="upperRoman"' in xml and "原创性声明" in xml and "图A1" in xml
+    assert xml.index("原创性声明") < xml.index("摘要")
+    assert 'w:beforeLines="50"' in styles
 
 
 # ---------------------------------------------------------------- audit_report
@@ -150,6 +197,25 @@ def test_audit_language_warnings(tmp_path):
         assert code in out, code
 
 
+def test_audit_numbers_and_heading_punctuation(tmp_path):
+    _, out = audit(tmp_path, """# 摘要 {-}
+大型公园降温2.42 °C、166 m，小型公园1.30 °C、54 m，区间150–180 m和40–75 m。
+
+**关键词：**甲；乙；丙
+
+# 结果、讨论
+如@fig:a所示（Oke, 1982），2026年的第3章和式(2.1)给出的规律在（1）中说明。
+
+![图](x.png){#fig:a}
+
+# 参考文献 {-}
+Oke T R, 1982. The energetic basis of the urban heat island[J]. QJRMS, 108(455): 1-24.
+""")
+    assert out.count("N1") == 1 and "6 numeric values" in out    # citations, years, cross-references not counted
+    assert "punctuation in heading" in out
+    assert "abstract" in out and "3 keywords" in out
+
+
 def test_audit_english(tmp_path):
     _, out = audit(tmp_path, "# Introduction\nWe delve into this crucial topic. It's novel.\n", "e.md")
     assert "contraction" in out and "delve" in out
@@ -186,6 +252,17 @@ def test_check_pdf_flags_float_inside_paragraph_and_lonely_figure(tmp_path):
     assert r.returncode == 1
     assert "p  2" in r.stdout and "interrupts a paragraph" in r.stdout
     assert "alone on a page" in r.stdout
+
+
+def test_check_pdf_flags_caption_split_from_figure(tmp_path):
+    full = [("text", 100 + 20 * k, 72, "Ordinary body text line that fills this page to the bottom.") for k in range(30)]
+    first = full + [("img", 700, 790)]
+    second = [("text", 100, 250, "Fig. 1.1 Caption on the wrong page")]
+    second += [("text", 130 + 20 * k, 72, "Body text continues after the separated caption here.") for k in range(30)]
+    pdf = tmp_path / "c.pdf"
+    make_pdf(pdf, [first, second, full])
+    r = run("check_pdf.py", pdf)
+    assert "different page from its figure" in r.stdout, r.stdout
 
 
 def test_example_latex_style_matches_template():

@@ -56,7 +56,7 @@ $$ a = b $$ {#eq:e}
     labels = number(blocks)
     assert labels == {"fig:a": "1.1", "tab:t": "1.1", "eq:e": "1.1", "fig:b": "2.1", "fig:c": "A.1"}
     tab = next(b for k, b in blocks if k == "tab")
-    assert tab["align"] == ["l", "c"] and tab["rows"] == [["1", "2"]]
+    assert tab["parts"] == [{"head": ["x", "y"], "rows": [["1", "2"]], "align": ["l", "c"]}]
     assert number(parse(md), "global")["fig:b"] == "2"
     assert number(parse(md), "chapter-dash")["fig:b"] == "2-1"
 
@@ -66,6 +66,16 @@ def test_appendix_numbering():
     assert number(parse(md))["fig:b"] == "A.1"
     assert number(parse(md), "chapter", "")["fig:b"] == "A1"
     assert number(parse(md), "global") == {"fig:a": "1", "fig:b": "A.1"}  # appendices restart with a letter
+
+
+def test_table_blocks_and_footnotes():
+    md = ("正文[^n1]。\n\nTable: t {#tab:t}\n| a | b |\n|---|---|\n| 1 | 2 |\n\n| a | c |\n|---|---:|\n| 1 | 3 |\n\n"
+          "后文。\n[^n1]: 注释内容。\n")
+    blocks = parse(md)
+    tab = next(b for k, b in blocks if k == "tab")
+    assert [p["head"] for p in tab["parts"]] == [["a", "b"], ["a", "c"]] and tab["parts"][1]["align"] == ["l", "r"]
+    assert ("fn", {"id": "n1", "text": "注释内容。"}) in blocks
+    assert ("p", {"text": "后文。"}) in blocks           # the footnote text is not part of the paragraph above
 
 
 def test_comment_block_is_skipped():
@@ -91,6 +101,40 @@ def test_build_example(tmp_path):
     audit = run("audit_report.py", docx)
     assert audit.returncode == 0, audit.stdout
     assert 'w:hAnsi="宋体"' in xml                              # “ ” set in the Chinese font, not as English quotes
+
+
+def test_build_keywords_footnotes_chinese_headings(tmp_path):
+    (tmp_path / "report.toml").write_text('title = "题目"\n[page]\nheading_numbers = "chinese"\n'
+                                          'footnote_numbers = "circle"\n', encoding="utf-8")
+    (tmp_path / "report.md").write_text("# 摘要 {-}\n摘要。\n\n**关键词：**甲，乙\n\n# 绪论\n## 背景\n### 细节\n"
+                                        "正文[^a]。\n\n[^a]: 注释。\n", encoding="utf-8")
+    r = run("build_docx.py", tmp_path / "report.toml")
+    assert r.returncode == 0, r.stderr
+    z = zipfile.ZipFile(tmp_path / "report.docx")
+    xml = z.read("word/document.xml").decode()
+    assert "一、绪论" in xml and "（一）背景" in xml and "1. 细节" in xml
+    kw = xml[xml.rindex("<w:p>", 0, xml.index("关键词")):xml.index("关键词")]
+    assert 'w:firstLine="0"' in kw                       # 关键词 starts at the margin
+    assert 'w:footnoteReference w:id="1"' in xml and "decimalEnclosedCircleChinese" in xml
+    assert "注释。" in z.read("word/footnotes.xml").decode()
+
+
+def test_build_continued_tables(tmp_path):
+    from lo_export import lo_python
+    if not lo_python():
+        pytest.skip("LibreOffice needed to find page breaks")
+    rows = "\n".join(f"| 站点{i} | {i} |" for i in range(1, 90))
+    (tmp_path / "report.toml").write_text('title = "题目"\n', encoding="utf-8")
+    (tmp_path / "report.md").write_text(f"# 结果\n见 @tab:a 和 @tab:b。\n\nTable: 长表 {{#tab:a}}\n| 站点 | 值 |\n|---|---|\n"
+                                        f"{rows}\n\nTable: 分块 {{#tab:b}}\n| 站点 | A |\n|---|---|\n| 甲 | 1 |\n\n"
+                                        "| 站点 | B |\n|---|---|\n| 甲 | 2 |\n", encoding="utf-8")
+    r = run("build_docx.py", tmp_path / "report.toml")
+    assert r.returncode == 0, r.stderr
+    xml = zipfile.ZipFile(tmp_path / "report.docx").read("word/document.xml").decode()
+    assert xml.count("续表1.1") >= 1 and xml.count("表1.1　长表") == 1   # caption once, 续表 on later pages
+    assert "续表1.2（接上页）" in xml and "（接下页）" in xml
+    pdf = run("check_pdf.py", tmp_path / "report.docx", "--out", tmp_path / "work")
+    assert "runs over" not in pdf.stdout, pdf.stdout
 
 
 def test_build_thesis_front_matter(tmp_path):
@@ -444,11 +488,39 @@ def test_check_pdf_flags_float_before_its_mention(tmp_path):
 def test_audit_figures_tables_and_order(tmp_path):
     plain = "# 引言\n\n" + "\n\n".join(["城市公园的降温效应受面积、形状和植被结构影响。" * 20] * 8)
     code, out = audit(tmp_path, plain, "plain.md")
-    assert code == 1 and "no figure" in out and "no table" in out and "without a figure or table" in out
+    assert "F3" not in out                               # figures and tables only where they help: none is required
     early = ("# 结果\n\n![衰减](a.png){#fig:a}\n\nTable: 参数 {#tab:t}\n| x | y |\n|---|---|\n| 1 | 2 |\n\n"
              "降温幅度随距离减小（@fig:a），参数见 @tab:t。\n")
     code, out = audit(tmp_path, early, "early.md")
     assert code == 1 and "figure 1.1 appears before the text first mentions it" in out, out
+
+
+def test_audit_reference_entries_end_with_full_stop(tmp_path):
+    md = ("# 引言\n已有研究^[1,2]^。\n\n# 参考文献 {-}\n[1] OKE T R. The energetic basis of the urban heat island[J]. "
+          "Q J R Meteorol Soc, 1982, 108(455): 1-24\n\n[2] BOWLER D E, et al. Urban greening[J]. Landsc Urban Plan, "
+          "2010, 97(3): 147-155.\n")
+    _, out = audit(tmp_path, md)
+    assert out.count("C4") == 1 and "1-24" in out
+
+
+def test_check_pdf_flags_table_running_over_without_continued_line(tmp_path):
+    first = lines(100, 30) + [("text", 720, 250, "Table 1 Parameters"), ("rule", 730), ("text", 745, 120, "Park"),
+                              ("rule", 750), ("text", 770, 120, "A 1")]
+    bare = [("rule", 90), ("text", 104, 120, "Park"), ("rule", 110), ("text", 130, 120, "B 2"), ("rule", 140)]
+    marked = [("text", 80, 400, "Table 1 (continued)")] + bare
+    for second, flagged in ((bare, True), (marked, False)):
+        pdf = tmp_path / "t.pdf"
+        make_pdf(pdf, [first, second + lines(170, 30), lines(100, 35)])
+        r = run("check_pdf.py", pdf)
+        assert ("runs over from p1" in r.stdout) == flagged, r.stdout
+
+
+def test_check_pdf_flags_keywords(tmp_path):
+    page = [("text", 100, 250, "Abstract", 16)] + lines(140, 33)
+    pdf = tmp_path / "k.pdf"
+    make_pdf(pdf, [page, [("text", 100, 96, "Keywords: urban heat; park")] + lines(130, 33), lines(100, 35)])
+    r = run("check_pdf.py", pdf)
+    assert "keywords line indented" in r.stdout and "keywords on another page" in r.stdout, r.stdout
 
 
 def test_audit_reads_biblatex_bbl(tmp_path):

@@ -69,6 +69,7 @@ latexmk -c                         # 清掉 .aux .log 等中间文件
 | `titleheader` | 页眉只放题目（默认正文页眉左题目右章名） |
 | `Roman` | 前置部分页码用大写罗马数字 I、II（默认 i、ii） |
 | `appendixnodot` | 附录图表公式编号为 A1（默认 A.1） |
+| `circlednotes` | 脚注编号为 ① ②（默认 1 2） |
 
 学位论文的扉页和声明（都不编页码，放在 `\makecover` 之后）：
 
@@ -97,7 +98,22 @@ latexmk -c                         # 清掉 .aux .log 等中间文件
   \end{figure}
   ```
   分图用 `subcaption` 的 `\begin{subfigure}`，或在出图时就排好分图、标好 (a)(b)。
-- 表：`booktabs` 的 `\toprule`、`\midrule`、`\bottomrule`，表题在 `tabular` 之前；长表用 `longtable`。
+- 表：`booktabs` 的 `\toprule`、`\midrule`、`\bottomrule`，表题在 `tabular` 之前。
+- 跨页的表用 `longtable`：表题只在第一页出现，续页省略表题、右上方写“续表 2.1”、重复表头，每页以底线收口：
+  ```latex
+  \begin{longtable}{lcc}
+    \caption{各站点的降温幅度}\label{tab:sites}\\
+    \toprule 站点 & 降温幅度/°C & 距离/m \\ \midrule \endfirsthead
+    \conttab{3}\\                                   % 续表 2.1，靠右
+    \toprule 站点 & 降温幅度/°C & 距离/m \\ \midrule \endhead
+    \bottomrule \endfoot
+    \bottomrule \endlastfoot
+    A1 & 2.4 & 50 \\
+    ...
+  \end{longtable}
+  ```
+  `longtable` 不是浮动体，直接写在首次提到它的段落之后。大表分块、多页书写时，每块一个 `longtable`：前一块在 `\endlastfoot` 里加 `\tabmark{3}{（接下页）}`，下一块不写 `\caption`，在 `\endfirsthead` 里写 `\tabmark{3}{续表~\ref{tab:sites}（接上页）}`，块前加 `\clearpage`；块不相邻时写“（接第~\pageref{tab:sites}~页）”。
+- 脚注：`\footnote{...}`，编号样式按规范（`circlednotes` 为 ① ②）。
 - 公式：`equation` 环境加 `\label{eq:...}`，正文写“式~\eqref{eq:model}”。
 - 引用：`\citep{key}`、`\citet{key}`；交叉引用 `图~\ref{fig:decay}`、`表~\ref{tab:fit}`、`第~\ref{chap:methods} 章`。
 - 代码附录：`\begin{lstlisting}[language=Python] ... \end{lstlisting}`，细线框、行号，每行不超过 80 字符。

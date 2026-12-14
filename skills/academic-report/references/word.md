@@ -24,10 +24,12 @@ python <skill-dir>/scripts/check_pdf.py <用户目录>/report.docx --sheet --out
 | `# 摘要 {-}` | 不编号的章（摘要、Abstract、参考文献、致谢）；中文文档里纯英文的章标题（`# ABSTRACT {-}`）自动加粗 |
 | `# 目录 {toc}` | 目录页（Word 域，打开后更新） |
 | `# 程序代码 {appendix}` | 附录章，编号“附录A　程序代码”，图表编号 A.1（`appendix_sep = ""` 时为 A1） |
-| `## 研究背景`、`### 资料来源` | 二级、三级标题，编号 1.1、1.1.1 |
+| `## 研究背景`、`### 资料来源` | 二级、三级标题，编号 1.1、1.1.1（`heading_numbers = "chinese"` 时为“一、”“（一）”“1.”） |
 | 空行分隔的文字 | 段落；段内可以换行，生成时合并 |
 | `![图名（Smith et al., 2020）](figures/fig2_1.png){#fig:map width=0.8}` | 图，宽度为版心宽度的比例；图题自动编号 |
-| `Table: 表名 {#tab:par widths=1,2,1}` 后接管道表 | 三线表；`widths` 为列宽比例；分隔行 `:---:` 居中、`---:` 右对齐，默认左对齐；表头总是居中 |
+| `Table: 表名 {#tab:par widths=1,2,1}` 后接管道表 | 三线表；`widths` 为列宽比例；分隔行 `:---:` 居中、`---:` 右对齐，默认左对齐；表头总是居中。跨页时自动接写（见下） |
+| 同一 `Table:` 下空一行再接一个管道表 | 大表分块：后一块另起一页，块尾注“（接下页）”，下一块右上写“续表 2.1（接上页）”，不重复表题 |
+| `正文[^1]` 与单独一行的 `[^1]: 注释内容` | 脚注（`footnote_numbers` 设编号样式，字号 `fonts.footnote`）；脚注里不写公式 |
 | `$$ T = 2\pi\sqrt{L/g} $$ {#eq:period}` | 独立公式（Word 原生公式），右侧编号 |
 | `$\Delta T$` | 行内公式 |
 | `@fig:map`、`@tab:par`、`@eq:period` | 交叉引用，生成“图2.1”“表3.1”“式(2.1)”；编号随图表位置自动更新 |
@@ -39,7 +41,9 @@ python <skill-dir>/scripts/check_pdf.py <用户目录>/report.docx --sheet --out
 
 - 交叉引用一律用 `@fig:` 这类标签，不手写“图 2.1”，移动图表后编号不会错。
 - 中文正文里中文与数字、字母之间不打空格（Word 自动留间距）；数值与单位之间空一格（5 km）。
-- 关键词行写成 `**关键词：**城市热岛；公园冷岛`。
+- 关键词行写成 `**关键词：**城市热岛；公园冷岛`（分隔符照规范），生成时顶格、不缩进，紧跟摘要正文。
+- **表格接写**：表格跨页时，`build_docx.py` 生成后用 LibreOffice 排版，在跨页处把表拆开：续页不重复表题，右上方写“续表 2.1”（英文“Table 2 (continued)”），重复表头，上一页表格以底线收口；行不跨页断开。为了给 Word 与 LibreOffice 的分页差异留余量，拆分点提前一行。没有 LibreOffice 时打印 WARN，`check_pdf.py` 对没有“续表”的续页报 FAIL。生成后在 Word 里改动正文会使分页移动，改完重新生成，不在 Word 里手动挪“续表”。
+- **大表分块**：列太多或项目太多、要“分割成块、多页书写”的大表，在 `report.md` 里拆成几个连续的管道表（见上表），接口处自动注“接下页”“接上页”；块不相邻时（如中间隔了别的页）在块首手写“（接第×页）”。块很短时不必分块。
 
 ## 3. report.toml 字段
 
@@ -63,6 +67,9 @@ chapter_format = "{n}　{title}"     # 学位论文可用 "第{n}章　{title}"
 toc_depth = 2
 front_numbering = "lowerRoman"      # 摘要至正文前的页码：lowerRoman（i）| upperRoman（I）
 appendix_sep = "."                  # 附录图表编号的分隔符："" 得到 图A1；不写则同正文
+heading_numbers = "arabic"          # arabic：1、1.1、1.1.1 | chinese：一、（一）、1.（文科常用；两种不混用）
+footnote_numbers = "decimal"        # decimal：1 2 3 | circle：① ② ③（不少中文规范要求）
+continued_tables = true             # 跨页表格自动拆开写“续表”（需要 LibreOffice）
 
 [fonts]
 cjk = "宋体"
@@ -76,6 +83,7 @@ h3 = 12              # 小四
 caption = 10.5       # 五号
 header = 10.5
 references = 10.5
+footnote = 9         # 小五
 cover_title = 22     # 二号
 toc1 = "黑体"         # 目录里章一级的字体（规范要求目录全用宋体时改）
 
@@ -113,7 +121,7 @@ line_numbers = true
 
 ## 4. 按学校规范填字段与用学校模板
 
-用户给了学校规范时，按 `规范摘录.md` 逐项填 `report.toml`：页边距、行距 → `[page]`；各部分字号 → `[fonts]`；各级标题的字体、加粗、对齐、缩进、段前段后 → `[headings]`；前置部分页码 → `front_numbering`；图表编号 → `numbering`、`appendix_sep`；引用 → `[citation]`。在每个字段后注明对应的规范条款，便于核对。`[cover]`、`[title_page]`、`[declaration]` 只放用户在问卷里选了的，字段和声明原文由用户或规范给。
+用户给了学校规范时，按 `规范摘录.md` 逐项填 `report.toml`：页边距、行距 → `[page]`；各部分字号 → `[fonts]`；各级标题的字体、加粗、对齐、缩进、段前段后 → `[headings]`；标题编号体系 → `heading_numbers`；前置部分页码 → `front_numbering`；图表编号 → `numbering`、`appendix_sep`；注释编号 → `footnote_numbers`；引用 → `[citation]`。在每个字段后注明对应的规范条款，便于核对。`[cover]`、`[title_page]`、`[declaration]` 只放用户在问卷里选了的，字段和声明原文由用户或规范给。
 
 
 学校给了 Word 模板时设 `template = "school.dotx"`：生成的文档沿用模板的正文、标题、题注、页眉页脚样式和页面设置，丢弃模板里的示例文字；模板缺的样式（参考文献、图注、代码）按 `[fonts]` 补上。先生成一版，对照规范逐项核对，模板标题样式名不是 Word 内置的“Heading 1/标题 1”时，目录可能取不到标题，需要在模板里把章标题样式的大纲级别设为 1 级。封面如果是模板里的固定表格，删去 `[cover]`，生成后把模板封面页复制到文档最前面。

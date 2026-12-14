@@ -12,11 +12,10 @@ Checks (FAIL must be fixed; each WARN is read in context and either fixed or kep
      numeric style: first citations in order 1, 2, 3 … (FAIL)
   C3 numeric citations: a [n] in the text that is not superscript, or a number used as a sentence element
      ("文献 [1] 指出", "in [1]") (FAIL); --inline-numeric when the target journal prints [1] on the line (IEEE)
+  C4 a reference-list entry that does not end with a full stop (GB/T 7714, APA; an entry ending in a DOI or
+     URL is left alone) (WARN)
   C2 Chinese text mixing "Smith 等" and "Smith et al." (WARN)
   F1 every figure and table is mentioned in the text and first mentioned before it appears (FAIL)
-  F3 figures, tables and text together: no figure or no table at all (FAIL); more than --plain characters
-     (Chinese) or --plain/2 words (English) of body text in a row without a figure or table, about two pages
-     (WARN); the abstract and reference list are left out
   F4 diagrams drawn by the writer: TikZ pictures without data axes, Mermaid/Graphviz/PlantUML blocks, Word
      shapes and SmartArt (FAIL): use a figure from the literature or the user, or a table
   F2 captions: numbering in order (FAIL); Chinese caption ending in 。, separate 资料来源 lines (WARN)
@@ -247,25 +246,11 @@ def check_floats(items, R):
                 R.add("FAIL", "F1", w, f"{label} {num} appears before the text first mentions it")
 
 
-def check_visuals(items, lang, R, plain):
-    caps = [CAP.match(t) for k, t, _ in items if k == "cap"]
-    for kind, name in (("图F", "figure"), ("表T", "table")):
-        if not any(m and m[1][0] in kind for m in caps):
-            R.add("FAIL", "F3", "", f"no {name} in the report: support the text with figures and tables")
-    limit = plain if lang == "zh" else plain // 2
-    run, start, skip = 0, "", False
+def check_ref_ends(items, R):
     for k, t, w in items:
-        if k == "h":
-            skip = t.strip().lower() in ABSTRACT
-        elif k == "cap":
-            run = 0
-        elif k == "p" and not skip:
-            start = w if run == 0 else start
-            run += len(re.findall(HAN, t)) if lang == "zh" else len(t.split())
-            if run > limit:
-                unit = "characters" if lang == "zh" else "words"
-                R.add("WARN", "F3", start, f"more than {limit} {unit} of text in a row without a figure or table")
-                run = -10 ** 9  # report each stretch once
+        e = t.strip()
+        if k == "ref" and e and not e.endswith((".", "．")) and not re.search(r"(doi\.org/|https?://)\S+$", e, re.I):
+            R.add("WARN", "C4", w, f"reference entry does not end with a full stop: …{e[-30:]}")
 
 
 def mentioned(m):
@@ -311,8 +296,6 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
     ap.add_argument("--lang", choices=["zh", "en"])
-    ap.add_argument("--plain", type=int, default=2000,
-                    help="Chinese characters of text allowed in a row without a figure or table (English: half, in words)")
     ap.add_argument("--max-numbers", type=int, default=5, help="numeric values allowed per paragraph")
     ap.add_argument("--inline-numeric", action="store_true",
                     help="the target journal prints numeric citations on the line, e.g. IEEE [1]")
@@ -327,7 +310,7 @@ def main():
     check_citations(items, R)
     check_marks(items, lang, R, a.inline_numeric)
     check_floats(items, R)
-    check_visuals(items, lang, R, a.plain)
+    check_ref_ends(items, R)
     check_numbers(items, R, a.max_numbers)
     if path.suffix == ".tex":
         check_tex_log(path, R)

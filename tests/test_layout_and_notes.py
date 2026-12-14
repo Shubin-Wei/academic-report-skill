@@ -284,6 +284,27 @@ class LayoutAndNotesTests(unittest.TestCase):
         self.assertIn("FAIL (0)", result)
         self.assertNotIn("主体区 ≥20 pt 粗体文本块过多", result)
 
+    def test_audit_catches_colloquial_screen_formulaic_headlines_and_allows_unit_middot(self):
+        prs = H.new_presentation()
+        headlines = [
+            "上盘向海移动约 50 m，主震破裂到达海沟轴了吗？",
+            "扣除整体平移后，海沟轴仍有成对的正负残差",
+            "海沟轴出现长约 3 km、厚约 350 m 的隆起体",
+            "这条测线上的挤压变形支持主震破裂到达海沟轴",
+        ]
+        for k, h in enumerate(headlines):
+            s = H.content_slide(prs, "地震成像", h, None, self.notes)
+            H.add_picture_fit(s, str(self.fig), 0.5, H.TOP, 6.0, 4.5, ha="l")
+            body = "若靠低热导率为 0.73 W/(m·K)，岩芯实测为 1.14 W/(m·K)" if k == 1 else "海沟轴沉积楔结构对比"
+            H.add_textbox(s, 7.0, H.TOP, 5.8, 4.5, body, size=20)
+        out = self.dir / "colloq_formulaic.pptx"
+        H.save(prs, str(out))
+        result = run("audit_deck.py", out)
+        self.assertIn("[页1] 屏上文字偏口语化/讲稿腔(了吗？)", result)
+        self.assertIn("[页4] 屏上文字偏口语化/讲稿腔(这条)", result)
+        self.assertIn("[页1–4] 连续 4 页顶部全为整句结论/设问标题", result)
+        self.assertNotIn('中圆点"·"拼接', result)
+
 
 if __name__ == "__main__":
     unittest.main()

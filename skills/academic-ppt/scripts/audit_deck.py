@@ -19,11 +19,12 @@
   F8  归一化字体族(<=3 种, 越界 FAIL / 不在白名单 WARN)
   F9  有效字数(中文 >200 FAIL / >120 WARN; 英文 120 / 70 词; 结论页放宽 1.5 倍)
   F10 几何与图像(图片拉伸 FAIL / 画布越界 FAIL / 残留占位符 FAIL / 非 16:9 WARN)
-  F11 标题论断: 超过两行, 或只是话题词(WARN)
+  F11 标题: 超过两行、过泛话题词、或连续 ≥4 页全为整句结论导致公式化(WARN)
   F12 页脚引用不是"作者 (年份)"、含 [1]/页码/图号、屏上写"作者认为/注："、中文句混用半角 ?/!(WARN)
-  F13 AI 味: emoji(FAIL); 渐变、阴影、深色底(WARN); 空话套话(屏上与讲稿, WARN);
+  F13 AI 味与口语化: emoji(FAIL); 渐变、阴影、深色底(WARN); 空话套话(屏上与讲稿, WARN);
       "显著"而无统计检验语境(WARN); "短标签：长短相近的整句"对称排比 >=3 条(WARN);
-      页底宽/居中 >=20 pt 粗体句、主体区过多粗体大字块、中圆点 · 高频拼接、静态重复顶栏、
+      屏上口语化/讲稿腔("这条/这个/……了吗/我们可以看到/研究人员……", WARN);
+      页底宽/居中 >=20 pt 粗体句、主体区过多粗体大字块、中圆点 · 高频拼接(豁免物理单位如 m·K)、静态重复顶栏、
       顶栏步骤条与校徽冲突、论文式 (a)/(b) 子图编号、默认小圆点 "•" 或千篇一律同行加粗短词分点(WARN)
   F14 文本框重叠、后置图片遮字风险、文字溢出、图文水平空沟(>1.4 in)、右栏下方死白(>=1.8 in)、
       跨页指向"对应上/下页框"、图下超长注脚(>48字)、底注紧贴页脚、表头单字折行(WARN)
@@ -104,6 +105,14 @@ CROSS_SLIDE_REF_RE = re.compile(
     r'(对应[上下]页|见[上下]页|[上下]页.{0,6}(?:虚线框|红框|绿框|橙框|方框|位置)|示[上下]页.{0,6}(?:位置|对比))'
 )
 SUBFIG_LABEL_RE = re.compile(r'^\s*[（(][a-hA-H][）)](?:\s|$)')
+COLLOQUIAL_SCREEN_RE = re.compile(
+    r'(这条|这个|那个|这张图|这幅图|这里(?:可以|能)看到|我们可以看到|大家可以看'
+    r'|了吗[？?]|呢[？?]|研究人员(?:对比|发现|采用|分析|通过|认为))'
+)
+ASSERTION_HEAD_RE = re.compile(
+    r'(?:[，,].{4,}|(?:支持|表明|指示|显示|说明|导致|出现|仍有|保留|降低|约为|达到|更高|更低|更大|更弱|更快|更强|显著|主因|驱动|控制))'
+)
+UNIT_MIDDOT_RE = re.compile(r'(?<=[A-Za-z0-9°℃µΩ])·(?=[A-Za-z])')
 CITE_STYLE_RE = re.compile(r"(et al(?!\.)|et\. al|等人|[A-Z][A-Za-z'’\-]+\s*等(?=\s*[\(（])|[A-Z][a-z]+ et al\.,\s*\d{4})")
 LABEL_SENTENCE_RE = re.compile(r'^\s*[^:：\s]{2,8}[:：]\s*(\S.{14,})$')
 A_NS = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
@@ -421,6 +430,7 @@ def main():
     dash_slides = []
     inline_bold_slides = []
     kicker_seq = []
+    headline_seq = []
     total_slides = len(prs.slides)
     last_talk_slide = 0  # with a numbered list it is the conclusion page, whatever its headline says
     for i, s in enumerate(prs.slides, 1):
@@ -708,7 +718,7 @@ def main():
         # F3: card layout on this page (flowcharts with >=2 connectors/arrows excluded); judged across pages below
         card_pages[i] = connectors < 2 and any(cnt >= 3 for _, _, cnt in cluster_rects(rects_for_grid, tol_in=0.08))
 
-        # F11: the headline is the page's assertion: one sentence, at most two lines
+        # F11: headline rhythm (mix academic noun phrases & scoped assertions; avoid topic words or 4+ formulaic assertions in a row)
         if not is_cover and not is_toc_or_thanks and not is_reference and header_titles:
             head = max(header_titles, key=lambda t: t[0])[1]
             n = effective_words(head)
@@ -718,6 +728,9 @@ def main():
                 "研究结果", "结果", "讨论", "研究方法", "方法", "模型对比", "results", "discussion", "methods",
             }:
                 W(f'标题过泛("{head}")，补具体对象、比较或发现')
+            if not is_backup and not is_conclusion and not en:
+                is_assert_head = (n >= 15 and bool(ASSERTION_HEAD_RE.search(head))) or head.endswith(('？', '?'))
+                headline_seq.append((i, is_assert_head))
 
         # F13: AI look
         paras, labels, sentences = [], [], []
@@ -804,10 +817,14 @@ def main():
             ]
             if len(subfig_labels) >= 2:
                 W(f'出现论文式子图编号({", ".join(t[:10] for t in subfig_labels[:3])}): PPT 不用文章的 (a)/(b) 标号，改用时期、模型、区域等有意义的短标题')
+            colloq_hits = sorted(set(COLLOQUIAL_SCREEN_RE.findall(screen)))
+            if colloq_hits:
+                W(f'屏上文字偏口语化/讲稿腔({"、".join(colloq_hits[:3])}): PPT 屏上用书面学术表达，口语指代和旁白移进讲稿')
         if not is_reference:
-            middot_total += screen.count('·')
+            clean_screen = UNIT_MIDDOT_RE.sub('', screen)
+            middot_total += clean_screen.count('·')
             for t in slide_texts:
-                if t.count('·') >= 2:
+                if UNIT_MIDDOT_RE.sub('', t).count('·') >= 2:
                     W(f'同一行多次用中圆点"·"拼接("{t[:26]}"): 易显 AI 味，删掉封面冗余副栏或改用提纲页')
                     break
         if not (is_cover or is_toc_or_thanks or is_reference or is_backup):
@@ -975,7 +992,15 @@ def main():
     if len(dash_slides) >= 2:
         warns.append(f'[全片] {len(dash_slides)} 页用裸短横线"—"分条(页{",".join(map(str, dash_slides))})，略显简陋: 改用 PPT 原生项目符号(add_items style="square"/"diamond"/"arrow", 主色 ■/◆/»)或序号/双层样式')
     if len(inline_bold_slides) >= 3:
-        warns.append(f'[全片] {len(inline_bold_slides)} 页均用"加粗短词+空格+长句"同行分点(页{",".join(map(str, inline_bold_slides))})，版式偏单调且二行易折回短词下: 建议用 add_items 在 num/dash/stack/kv 多种样式间交替选用')
+        warns.append(f'[全片] {len(inline_bold_slides)} 页均用"加粗短词+空格+长句"同行分点(页{",".join(map(str, inline_bold_slides))})，版式偏单调且二行易折回短词下: 建议用 add_items 在 square/diamond/num/stack/kv 多种样式间交替选用')
+    h_run = []
+    for idx, is_assert in headline_seq + [(0, False)]:
+        if is_assert and (not h_run or idx == h_run[-1] + 1):
+            h_run.append(idx)
+        else:
+            if len(h_run) >= 4:
+                warns.append(f'[页{h_run[0]}–{h_run[-1]}] 连续 {len(h_run)} 页顶部全为整句结论/设问标题，易显公式化: 定位、方法与原始对照页改用精炼学术短语，仅在关键发现或收束页写书面论断')
+            h_run = [idx] if is_assert else []
     k_run, k_val = [], ''
     for idx, ktxt, has_sb in kicker_seq + [(0, '', True)]:
         if ktxt and not has_sb and any(sep in ktxt for sep in ('·', '｜', '|', '—')):

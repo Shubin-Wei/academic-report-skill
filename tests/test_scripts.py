@@ -237,14 +237,16 @@ def test_audit_english(tmp_path):
 
 # ---------------------------------------------------------------- check_pdf
 def make_pdf(path, pages):
-    """pages: list of lists of ("text", y, x, string) / ("img", y0, y1)."""
+    """pages: list of lists of ("text", y, x, string[, size]) / ("img", y0, y1) / ("rule", y)."""
     doc = pymupdf.open()
     for items in pages:
         p = doc.new_page(width=595, height=842)
         p.insert_text((280, 40), "Header", fontsize=9)
         for it in items:
             if it[0] == "text":
-                p.insert_text((it[2], it[1]), it[3], fontsize=12)
+                p.insert_text((it[2], it[1]), it[3], fontsize=it[4] if len(it) > 4 else 12)
+            elif it[0] == "rule":
+                p.draw_line((100, it[1]), (500, it[1]), width=1)
             else:
                 pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 40), False)
                 pix.clear_with(200)
@@ -287,6 +289,52 @@ def test_check_pdf_flags_caption_split_from_figure(tmp_path):
     make_pdf(pdf, [first, second, full])
     r = run("check_pdf.py", pdf)
     assert "different page from its figure" in r.stdout, r.stdout
+
+
+def lines(y0, n, text="Ordinary body text line that fills this page down to the bottom."):
+    return [("text", y0 + 20 * k, 72, text) for k in range(n)]
+
+
+def test_check_pdf_flags_blank_left_by_a_figure_that_did_not_fit(tmp_path):
+    first = lines(100, 20) + [("text", 500, 72, "The decay is shown in Fig. 1 and it is clear.")]
+    second = [("img", 80, 380), ("text", 400, 250, "Fig. 1 Decay of cooling with distance")] + lines(430, 18)
+    end = lines(100, 35)
+    pdf = tmp_path / "g.pdf"
+    make_pdf(pdf, [first, second, end])
+    r = run("check_pdf.py", pdf)
+    assert r.returncode == 1
+    assert "blank at the bottom" in r.stdout and "Fig. 1 at the top of p2 did not fit" in r.stdout, r.stdout
+    assert "before its first mention" not in r.stdout
+
+
+def test_check_pdf_allows_blank_before_a_chapter_or_section(tmp_path):
+    first = lines(100, 20)
+    second = [("text", 100, 72, "2 Methods", 16)] + lines(140, 32)
+    end = lines(100, 35)
+    pdf = tmp_path / "h.pdf"
+    make_pdf(pdf, [first, second, end])
+    r = run("check_pdf.py", pdf)
+    assert r.returncode == 0, r.stdout
+
+
+def test_check_pdf_flags_blank_band_inside_a_page(tmp_path):
+    page = lines(100, 10) + lines(400, 20)
+    pdf = tmp_path / "b.pdf"
+    make_pdf(pdf, [page, lines(100, 35)])
+    r = run("check_pdf.py", pdf)
+    assert "blank band" in r.stdout and r.returncode == 1, r.stdout
+
+
+def test_check_pdf_flags_float_before_its_mention(tmp_path):
+    page = [("img", 80, 300), ("text", 320, 250, "Fig. 1 Decay of cooling with distance")]
+    page += [("text", 350, 250, "Table 1 Fitted parameters"), ("rule", 362), ("text", 380, 120, "Park  Area"),
+             ("rule", 392)]
+    page += lines(420, 18)[:-1] + [("text", 760, 72, "As Fig. 1 shows, and Table 1 lists, the effect decays.")]
+    pdf = tmp_path / "m.pdf"
+    make_pdf(pdf, [page, lines(100, 35)])
+    r = run("check_pdf.py", pdf)
+    assert "figure 1 (p1) comes before its first mention" in r.stdout, r.stdout
+    assert "table 1 (p1) comes before its first mention" in r.stdout, r.stdout
 
 
 def test_audit_figures_tables_and_order(tmp_path):

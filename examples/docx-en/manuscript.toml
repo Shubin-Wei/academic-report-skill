@@ -1,0 +1,12 @@
+# The same text as a journal manuscript: title page, double spacing, line numbers, figure captions at the end
+# build: python ../../skills/academic-report/scripts/build_docx.py manuscript.toml
+lang = "en"
+kind = "manuscript"
+title = "Estimating the Cooling Distance of Urban Parks with an Exponential Decay Model"
+md = "report.md"
+output = "manuscript.docx"
+
+[manuscript]
+authors = "Jane Doe^a^, John Smith^a,*^"
+affiliations = ["^a^ Department of Geography, University of X, City, Country"]
+corresponding = "* Corresponding author. E-mail address: author@example.org"

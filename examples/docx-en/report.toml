@@ -1,0 +1,17 @@
+# build: python ../../skills/academic-report/scripts/build_docx.py report.toml
+lang = "en"
+kind = "report"
+title = "Estimating the Cooling Distance of Urban Parks with an Exponential Decay Model"
+md = "report.md"
+output = "report.docx"
+
+[page]
+header = "title-chapter"
+header_text = "Cooling Distance of Urban Parks"   # short running title
+numbering = "chapter"           # Fig. 1.1; global → Fig. 1
+
+[cover]
+institution = "University of X"
+doc_type = "Graduate Course Report"
+fields = [["Course", "Urban Climatology"], ["Student", "Jane Doe"], ["Student ID", "20260001"], ["Instructor", "John Smith"]]
+date = "December 2026"

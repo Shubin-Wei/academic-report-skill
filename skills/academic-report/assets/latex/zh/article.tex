@@ -1,0 +1,29 @@
+% 短篇中文报告模板（XeLaTeX）：课程小论文、实验报告、作业、读书报告。编译：latexmk -xelatex article.tex
+% 与 main.tex 共用 reportstyle.sty；ctexart 没有“章”，最高一级是节（1、1.1），图表公式全文连续编号。
+% 选项：numeric | authoryear、bysection（图表按节编号 2.1）、Roman、appendixnodot、titleheader 无效
+% 前置部分按开工问卷用户选的保留：只要表头信息用 \makeheaderblock；要整页封面用 \makecover；
+% 学校发的 Word 封面导出 PDF 后用 \includecoverpdf{cover.pdf}
+\PassOptionsToPackage{no-math}{fontspec}
+\documentclass[zihao=-4,a4paper,fontset=none]{ctexart}
+\usepackage[numeric]{reportstyle}
+
+\renewcommand\reporttitle{报告题目}
+\renewcommand\headerline{姓名：\quad 学号：\quad 课程：\quad 日期：}
+
+\begin{document}
+\makeheaderblock
+
+% \begin{abstractzh} 摘要（要求有时才写） \keywordszh{关键词一；关键词二} \end{abstractzh}
+
+\section{引言}
+正文从研究对象或问题写起。图放在首次提到它的段落之后，用 [H]；引用写作~\cite{key}。
+
+% 作业：每题一对环境
+% \begin{problem} 题目原文 \end{problem}
+% \begin{solution} 解答 \end{solution}
+
+\section{结论}
+（1）……
+
+\bibliography{refs}
+\end{document}

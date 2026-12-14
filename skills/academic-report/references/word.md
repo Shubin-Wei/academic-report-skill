@@ -19,9 +19,9 @@ python <skill-dir>/scripts/check_pdf.py report.docx --sheet   # → report.pdf +
 | 写法 | 效果 |
 |---|---|
 | `# 绪论` | 一级标题（章），自动编号“1　绪论”；每章另起一页、页眉右侧显示章名 |
-| `# 摘要 {-}` | 不编号的章（摘要、Abstract、参考文献、致谢） |
+| `# 摘要 {-}` | 不编号的章（摘要、Abstract、参考文献、致谢）；中文文档里纯英文的章标题（`# ABSTRACT {-}`）自动加粗 |
 | `# 目录 {toc}` | 目录页（Word 域，打开后更新） |
-| `# 程序代码 {appendix}` | 附录章，编号“附录A　程序代码”，图表编号 A.1 |
+| `# 程序代码 {appendix}` | 附录章，编号“附录A　程序代码”，图表编号 A.1（`appendix_sep = ""` 时为 A1） |
 | `## 研究背景`、`### 资料来源` | 二级、三级标题，编号 1.1、1.1.1 |
 | 空行分隔的文字 | 段落；段内可以换行，生成时合并 |
 | `![图名（Smith et al., 2020）](figures/fig2_1.png){#fig:map width=0.8}` | 图，宽度为版心宽度的比例；图题自动编号 |
@@ -59,6 +59,8 @@ header_text = ""                    # 页眉文字，默认用题目
 numbering = "chapter"               # chapter：图 2.1 | chapter-dash：图 2-1 | global：图 1
 chapter_format = "{n}　{title}"     # 学位论文可用 "第{n}章　{title}"
 toc_depth = 2
+front_numbering = "lowerRoman"      # 摘要至正文前的页码：lowerRoman（i）| upperRoman（I）
+appendix_sep = "."                  # 附录图表编号的分隔符："" 得到 图A1；不写则同正文
 
 [fonts]
 cjk = "宋体"
@@ -73,6 +75,11 @@ caption = 10.5       # 五号
 header = 10.5
 references = 10.5
 cover_title = 22     # 二号
+toc1 = "黑体"         # 目录里章一级的字体（规范要求目录全用宋体时改）
+
+[headings]           # 各级标题的覆盖项，不写用默认：font（中文字体）、bold、align（center | left）、
+                     # indent（首行缩进字数）、space（段前段后行数，Word 按“行”记）
+h3 = { font = "宋体", bold = true, indent = 2, space = 0.5 }
 
 [citation]
 superscript_numeric = false   # 顺序编码制时把正文的 [1] 排成上标
@@ -82,6 +89,15 @@ institution = "××大学"        # 或 logo = "figures/logo.png"、logo_width_c
 doc_type = "研究生课程报告"
 fields = [["课程名称", ""], ["学生姓名", ""], ["学号", ""], ["任课教师", ""]]
 date = "2026年12月"
+
+[title_page]                  # 扉页（学位论文）：中英文题目 + 字段 + 日期，不编页码
+fields = [["姓名", ""], ["学号", ""], ["指导教师", "姓名 职称"]]
+date = "2026年12月"
+
+[declaration]                 # 原创性 / 诚信声明：照学校规范原文，不自拟；不编页码
+title = "原创性声明"
+text = """学校给的声明原文；空行分段"""
+sign = ["作者签名：", "日    期：      年      月      日"]
 
 [manuscript]                  # kind = "manuscript" 时用
 authors = "First Author^a^, Second Author^b,*^"
@@ -93,7 +109,10 @@ line_numbers = true
 
 字号对照：初号 42、小初 36、一号 26、小一 24、二号 22、小二 18、三号 16、小三 15、四号 14、小四 12、五号 10.5、小五 9 pt。
 
-## 4. 学校模板
+## 4. 按学校规范填字段与用学校模板
+
+用户给了学校规范时，按 `规范摘录.md` 逐项填 `report.toml`：页边距、行距 → `[page]`；各部分字号 → `[fonts]`；各级标题的字体、加粗、对齐、缩进、段前段后 → `[headings]`；前置部分页码 → `front_numbering`；图表编号 → `numbering`、`appendix_sep`；引用 → `[citation]`。在每个字段后注明对应的规范条款，便于核对。`[cover]`、`[title_page]`、`[declaration]` 只放用户在问卷里选了的，字段和声明原文由用户或规范给。
+
 
 学校给了 Word 模板时设 `template = "school.dotx"`：生成的文档沿用模板的正文、标题、题注、页眉页脚样式和页面设置，丢弃模板里的示例文字；模板缺的样式（参考文献、图注、代码）按 `[fonts]` 补上。先生成一版，对照规范逐项核对，模板标题样式名不是 Word 内置的“Heading 1/标题 1”时，目录可能取不到标题，需要在模板里把章标题样式的大纲级别设为 1 级。封面如果是模板里的固定表格，删去 `[cover]`，生成后把模板封面页复制到文档最前面。
 

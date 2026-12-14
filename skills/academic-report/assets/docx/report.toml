@@ -16,8 +16,17 @@ numbering = "chapter"       # chapter（图 1.1）| chapter-dash（图 1-1）| g
 [citation]
 superscript_numeric = false # 顺序编码制时设为 true
 
-[cover]                     # 不要封面就删掉这一节
-institution = "××大学"
-doc_type = "研究生课程报告"
-fields = [["课程名称", ""], ["学生姓名", ""], ["学号", ""], ["任课教师", ""]]
-date = "2026年12月"
+# 封面、扉页、声明：只保留用户在开工问卷里选了的，字段和声明原文由用户或规范给（word.md §3）
+# [cover]
+# institution = "××大学"
+# doc_type = "研究生课程报告"
+# fields = [["课程名称", ""], ["学生姓名", ""], ["学号", ""], ["任课教师", ""]]
+# date = "2026年12月"
+#
+# [title_page]
+# fields = [["姓名", ""], ["学号", ""], ["指导教师", "姓名 职称"]]
+#
+# [declaration]
+# title = "原创性声明"
+# text = """学校给的声明原文"""
+# sign = ["作者签名：", "日    期：      年      月      日"]

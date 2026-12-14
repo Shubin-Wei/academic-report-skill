@@ -10,14 +10,14 @@ An agent skill for academic written reports: course reports, literature reviews,
 
 It runs the whole process, not only the typesetting:
 
-- **Asks before writing**: LaTeX or Word; the school's writing rules, the journal's guide or a sample report to follow; cover, title page, declarations, abstracts, contents, acknowledgements and appendices; the citation style (GB/T 7714—2015 author–year or numeric, GB/T 7714—2025, APA 7, journal styles) and other language rules. The answers go into a one-page rules sheet that the formatting and the checks follow.
+- **Asks before writing**: LaTeX or Word; the school's writing rules, the journal's guide or a sample report to follow; cover, title page, declarations, abstracts, contents, acknowledgements and appendices; the citation style (GB/T 7714—2015 author–year or numeric, GB/T 7714—2025, APA 7, journal styles) and other language rules. For a journal manuscript it first asks for the target journal, its guide for authors and its template, and the journal's format wins. The answers go into a one-page rules sheet that the formatting and the checks follow.
 - **Structure before formatting**: an outline that starts from the questions the report answers; chapters are organised by question, not by paper, case or date; the outline and the first draft are confirmed for structure before any polishing.
-- **Academic language**: formal register, no absolute claims, no defensive hedging, measurements kept apart from inferences and simulations, and a checklist of AI-style writing in Chinese and English.
+- **Academic language**: formal register, no absolute claims, no defensive hedging, measurements kept apart from inferences and simulations, patterns told in words with only the key numbers (series of values go into tables), and a checklist of AI-style writing in Chinese and English.
 - **Sources you can check**: every borrowed fact is traced to a quoted sentence; in-text citations and the reference list match one to one; reference entries are checked against Crossref; secondary citations are marked.
 - **Figures that argue**: classic figures cut from the original papers at 300 dpi with their source in the caption ("modified from …" when changed), own figures drawn the way the field's journals draw them, three-line tables, numbered equations, figures only between paragraphs.
-- **Word without hand formatting**: `report.md` + `report.toml` → `.docx` with cover, Roman and Arabic page numbering, "title | chapter" running headers, native Word equations, three-line tables, cross-references, a table of contents field, school `.dotx` templates, and a journal-manuscript mode (double spacing, line numbers, figure captions at the end).
+- **Word without hand formatting**: `report.md` + `report.toml` → `.docx` with cover, Roman and Arabic page numbering, "title | chapter" running headers, native Word equations, three-line tables, cross-references, a table of contents field, a title page and declaration, configurable heading fonts, indents and spacing, school `.dotx` templates, and a journal-manuscript mode (double spacing, line numbers, figure captions at the end).
 - **LaTeX template**: ctexbook + `reportstyle.sty` with the common Chinese thesis layout and gbt7714 citations.
-- **Checks**: an audit of wording, citations and figure/table mentions (reads `.md`, `.docx` and `.tex`), and a page check of the rendered PDF (blank space, a figure alone on a page, a float inside a paragraph, fallback fonts) with contact sheets.
+- **Checks**: an audit of wording, paragraphs crowded with numbers, heading punctuation, citations and figure/table mentions, with the abstract length and keyword count (reads `.md`, `.docx` and `.tex`), and a page check of the rendered PDF (blank space, a figure alone on a page, a float inside a paragraph, a caption on a different page from its float, fallback fonts) with contact sheets.
 
 ## Install
 
@@ -87,7 +87,7 @@ The scripts work on their own:
 ```bash
 S=skills/academic-report/scripts
 python $S/build_docx.py report.toml               # report.md + report.toml → report.docx
-python $S/audit_report.py report.md               # wording, citations, figure/table mentions (.md, .docx, .tex)
+python $S/audit_report.py report.md               # wording, number density, citations, figure/table mentions (.md, .docx, .tex)
 python $S/check_pdf.py report.docx --sheet        # render via LibreOffice, check pages, write contact sheets
 python $S/check_pdf.py main.pdf --pages 5-8       # LaTeX output; full-size PNGs of pages 5–8
 python $S/verify_refs.py report.md                # reference list against Crossref (.md, .txt, .bib)

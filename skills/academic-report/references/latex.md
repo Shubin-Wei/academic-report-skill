@@ -35,6 +35,20 @@ python <skill-dir>/scripts/check_pdf.py main.pdf --sheet --first 4   # 从正文
 | `gb2025` | 改用 GB/T 7714—2025 样式 |
 | `nochapterpage` | 各章不另起一页（作业、短报告） |
 | `titleheader` | 页眉只放题目（默认正文页眉左题目右章名） |
+| `Roman` | 前置部分页码用大写罗马数字 I、II（默认 i、ii） |
+| `appendixnodot` | 附录图表公式编号为 A1（默认 A.1） |
+
+学位论文的扉页和声明（都不编页码，放在 `\makecover` 之后）：
+
+```latex
+\renewcommand\titlepagefields{\coverfield{姓名}{} \coverfield{学号}{} \coverfield{指导教师}{姓名 职称}}
+\makeinnertitle
+\begin{declaration}[原创性声明]
+学校规范给的声明原文，不改字。
+\end{declaration}
+```
+
+规范与模板默认不同时改 `reportstyle.sty` 的对应处：页边距在 `geometry` 一行；行距 `\setstretch`；各级标题的字体、字号、对齐、缩进和段前段后在 `\ctexset` 的 `chapter`、`section`、`subsection`（如“宋体小四加粗空两格”写 `format = \songti\bfseries\zihao{-4}, indent = 2em`；“段前段后 0.5 行”写 `beforeskip`、`afterskip` 为 0.5 倍行高）；目录字体在 `\titlecontents`；英文摘要标题在 `abstracten` 环境。
 
 参考文献的标点和著者大小写在 `reportstyle.sty` 的 `\gbtsetup{...}` 一行：默认半角标点、著者姓不大写，与多数期刊和学校范例一致；删掉这行即为 gbt7714 包按标准原文的输出。规范的字号、行距、页边距不同时，改 `reportstyle.sty` 对应的一处，不在正文里零散覆盖。
 

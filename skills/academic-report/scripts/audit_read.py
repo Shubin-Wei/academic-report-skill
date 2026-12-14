@@ -33,14 +33,14 @@ def read(path):
 
 def read_md(path):
     sys.path.insert(0, str(Path(__file__).parent))
-    from report_md import XREF, REF_HEADINGS, number, parse
+    from report_md import FNREF, XREF, REF_HEADINGS, number, parse
     blocks = parse(path.read_text(encoding="utf-8"))
     labels = number(blocks)
     zh = len(re.findall(HAN, path.read_text(encoding="utf-8"))) > 50
     names = {"fig": "图", "tab": "表", "eq": "式"} if zh else {"fig": "Fig. ", "tab": "Table ", "eq": "Eq. "}
 
-    def sub(t):
-        return XREF.sub(lambda m: f"{names[m[1]]}{labels.get(m[1] + ':' + m[2], '?')}", t)
+    def sub(t):  # cross-references as printed; footnote marks dropped
+        return XREF.sub(lambda m: f"{names[m[1]]}{labels.get(m[1] + ':' + m[2], '?')}", FNREF.sub("", t))
     items, refs, where = [], False, ""
     items += [("drawn", f"```{m[1]} block", "") for m in DRAWN_MD.finditer(path.read_text(encoding="utf-8"))]
     toml = path.with_name("report.toml")
@@ -53,6 +53,8 @@ def read_md(path):
             items.append(("h", b["text"], where))
         elif k == "p":
             items.append(("ref" if refs else "p", sub(b["text"]), where))
+        elif k == "fn":
+            items.append(("p", sub(b["text"]), where))
         elif k in ("fig", "tab"):
             items.append(("cap", f"{names[k]}{b['num']}{'　' if zh else '. '}{sub(b['caption'])}", where))
     return items

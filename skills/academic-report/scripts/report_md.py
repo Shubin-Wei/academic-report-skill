@@ -1,12 +1,16 @@
 """report_md.py: read report.md (the Markdown dialect of build_docx.py) into numbered blocks.
 
-Shared by build_docx.py and audit_report.py. Block kinds: h (heading), p (paragraph), fig, tab, eq, code, break.
+Shared by build_docx.py and audit_report.py. Block kinds: h (heading), p (paragraph), fig, tab, eq, code, break,
+fn (footnote text). A table holds one or more parts (blocks of a large table split over pages), each with head,
+rows and align.
 """
 import re
 
 INLINE = re.compile(r"\*\*(.+?)\*\*|\*(.+?)\*|\^([^\s^]+?)\^|~([^\s~]+?)~|`(.+?)`|\$(.+?)\$")
 XREF = re.compile(r"@(fig|tab|eq):([A-Za-z0-9_\-]+)")
 REF_HEADINGS = {"参考文献", "references", "reference"}
+FNREF = re.compile(r"\[\^([^\]\s]+)\]")  # footnote mark: 正文[^1]
+FNDEF = re.compile(r"^\[\^([^\]\s]+)\]:\s*(.*)$")  # footnote text: [^1]: 注释内容
 
 
 def parse(md):
@@ -34,14 +38,20 @@ def parse(md):
             m = re.match(r"^\$\$(.*)\$\$\s*(?:\{([^}]*)\})?$", " ".join(buf), re.S)
             blocks.append(("eq", {"tex": m[1].strip(), **attrs(m[2])}))
         elif m := re.match(r"^Table:\s*(.*?)\s*(?:\{([^}]*)\})?$", s):
-            rows = []
-            while i + 1 < len(lines) and lines[i + 1].strip().startswith("|"):
+            parts = []  # a pipe table with no Table: line of its own is the next block of this table
+            while i + 1 < len(lines) and (lines[i + 1].strip().startswith("|") or parts and not lines[i + 1].strip()
+                                          and next((t.strip() for t in lines[i + 1:] if t.strip()), "")[:1] == "|"):
                 i += 1
-                rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
-            align = ["c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "l"
-                     for c in rows[1]]
-            blocks.append(("tab", {"caption": m[1], "head": rows[0], "rows": rows[2:], "align": align,
-                                   **attrs(m[2])}))
+                if not lines[i].strip():
+                    continue
+                if lines[i - 1].strip()[:1] != "|":
+                    parts.append([])
+                parts[-1].append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+            blocks.append(("tab", {"caption": m[1], "parts": [{"head": rows[0], "rows": rows[2:], "align": [
+                "c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "l" for c in rows[1]]}
+                for rows in parts], **attrs(m[2])}))
+        elif m := FNDEF.match(s):
+            blocks.append(("fn", {"id": m[1], "text": m[2]}))
         elif s.startswith("```"):
             buf = []
             while not lines[i + 1].strip().startswith("```"):
@@ -54,7 +64,8 @@ def parse(md):
         else:
             buf = [s]
             while i + 1 < len(lines) and lines[i + 1].strip() and not re.match(r"^(#|!\[|\$\$|Table:|```|\\newpage)",
-                                                                              lines[i + 1].strip()):
+                                                                              lines[i + 1].strip()) \
+                    and not FNDEF.match(lines[i + 1].strip()):
                 i += 1
                 buf.append(lines[i].strip())
             sep = "" if re.search(r"[一-鿿，。；：、）]$", buf[0]) else " "

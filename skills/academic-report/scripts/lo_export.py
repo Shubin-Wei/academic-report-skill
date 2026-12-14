@@ -2,8 +2,11 @@
 
 Run with a Python that can `import uno` (LibreOffice's bundled python, or python3 with python3-uno):
     <libreoffice>/program/python lo_export.py report.docx report.pdf
-check_pdf.py finds that Python and calls this script for you.
+    <libreoffice>/program/python lo_export.py report.docx --rows rows.json   # page of every table row
+check_pdf.py and build_docx.py find that Python (lo_python) and call this script for you.
 """
+import glob
+import json
 import os
 import shutil
 import subprocess
@@ -11,18 +14,53 @@ import sys
 import tempfile
 import time
 
-import uno
-from com.sun.star.beans import PropertyValue
+
+def lo_python():
+    """A Python interpreter that can import uno (LibreOffice's own one first), or None."""
+    cands = glob.glob("/opt/libreoffice*/program/python") + glob.glob("/usr/lib/libreoffice/program/python") + \
+        ["/Applications/LibreOffice.app/Contents/Resources/python",
+         r"C:\Program Files\LibreOffice\program\python.exe"]
+    for c in cands + [shutil.which("python3") or ""]:
+        if c and os.path.exists(c) and subprocess.run([c, "-c", "import uno"], capture_output=True).returncode == 0:
+            return c
+    return None
+
+
+def run(src, out, rows=False):
+    """Export src (.docx) to out: a PDF, or with rows=True a JSON list of tables, each a list of
+    (page, first-cell text) per row in document order."""
+    py = lo_python()
+    if not py:
+        return False
+    args = [py, os.path.abspath(__file__), str(src)] + (["--rows", str(out)] if rows else [str(out)])
+    subprocess.run(args, check=True)
+    return True
 
 
 def prop(name, value):
+    from com.sun.star.beans import PropertyValue
     p = PropertyValue()
     p.Name, p.Value = name, value
     return p
 
 
+def table_rows(doc):
+    cursor, tables, out = doc.getCurrentController().getViewCursor(), doc.getTextTables(), []
+    for i in range(tables.getCount()):
+        t, rows = tables.getByIndex(i), []
+        for r in range(t.getRows().getCount()):
+            cell = t.getCellByPosition(0, r)
+            cursor.gotoRange(cell.getText().getStart(), False)
+            rows.append((cursor.getPage(), cell.getString()))
+        out.append(rows)
+    return out
+
+
 def main():
-    src, pdf = (os.path.abspath(a) for a in sys.argv[1:3])
+    import uno
+    src = os.path.abspath(sys.argv[1])
+    rows = sys.argv[2] == "--rows"
+    dest = os.path.abspath(sys.argv[3] if rows else sys.argv[2])
     here = os.path.dirname(sys.executable)
     soffice = next((p for p in (os.path.join(here, "soffice"), os.path.join(here, "soffice.exe"))
                     if os.path.exists(p)), None) or shutil.which("soffice") or shutil.which("libreoffice")
@@ -49,7 +87,11 @@ def main():
         for i in range(indexes.getCount()):
             indexes.getByIndex(i).update()
         doc.getTextFields().refresh()
-    doc.storeToURL(uno.systemPathToFileUrl(pdf), (prop("FilterName", "writer_pdf_Export"),))
+    if rows:
+        with open(dest, "w", encoding="utf-8") as f:
+            json.dump(table_rows(doc), f, ensure_ascii=False)
+    else:
+        doc.storeToURL(uno.systemPathToFileUrl(dest), (prop("FilterName", "writer_pdf_Export"),))
     doc.close(True)
     try:
         desktop.terminate()

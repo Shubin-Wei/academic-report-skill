@@ -9,8 +9,11 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.opc.packuri import PackURI
+from docx.opc.part import XmlPart
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
 
 M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 
@@ -137,6 +140,60 @@ def cjk_punct_fonts(doc, cjk, chars="“”‘’…—·"):
                     set_fonts(new, cjk, cjk)
                 r.addprevious(new)
             r.getparent().remove(r)
+
+
+FOOTNOTES_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"
+NOTE_FORMATS = {"decimal": "decimal", "circle": "decimalEnclosedCircleChinese"}  # 1 2 3 / ① ② ③
+AFTER_FOOTNOTE_PR = {qn(f"w:{t}") for t in ("endnotePr", "compat", "docVars", "rsids", "themeFontLang",
+                                            "clrSchemeMapping", "shapeDefaults", "decimalSymbol", "listSeparator")} \
+    | {f"{{{M_NS}}}mathPr"}
+
+
+def add_footnotes(doc, notes, numbers="decimal"):
+    """Put the w:footnote elements in the footnotes part (a template's own notes are replaced, its separators
+    kept) and set the number format: decimal or circle (① ②, as many Chinese rules ask)."""
+    sep = "".join(f'<w:footnote w:type="{t}" w:id="{i}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" '
+                  f'w:lineRule="auto"/></w:pPr><w:r><w:{t}/></w:r></w:p></w:footnote>'
+                  for i, t in ((-1, "separator"), (0, "continuationSeparator")))
+    rel = next((r for r in doc.part.rels.values() if r.reltype == RT.FOOTNOTES), None)
+    if rel is None:
+        root = parse_xml(f"<w:footnotes {nsdecls('w')}>{sep}</w:footnotes>")
+        doc.part.relate_to(XmlPart(PackURI("/word/footnotes.xml"), FOOTNOTES_CT, root, doc.part.package),
+                           RT.FOOTNOTES)
+    else:
+        part = rel.target_part
+        root = part.element if isinstance(part, XmlPart) else parse_xml(part.blob)
+        for fn in root.findall(qn("w:footnote")):
+            if fn.get(qn("w:type")) is None:
+                root.remove(fn)
+    root.extend(notes)
+    if rel is not None and not isinstance(rel.target_part, XmlPart):
+        rel.target_part._blob = root.xml.encode()
+    settings = doc.settings.element  # Word reads the format from settings, LibreOffice from each section
+    pr = settings.find(qn("w:footnotePr"))
+    if pr is None:
+        pr = OxmlElement("w:footnotePr")
+        later = next((e for e in settings if e.tag in AFTER_FOOTNOTE_PR), None)
+        if later is None:
+            settings.append(pr)
+        else:
+            later.addprevious(pr)
+    for e in pr.findall(qn("w:numFmt")):
+        pr.remove(e)
+    fmt = OxmlElement("w:numFmt")
+    fmt.set(qn("w:val"), NOTE_FORMATS[numbers])
+    pr.insert(1 if pr.find(qn("w:pos")) is not None else 0, fmt)  # numFmt follows pos
+    for s in doc.sections:  # footnotePr follows the header and footer references
+        sect = s._sectPr
+        for e in sect.findall(qn("w:footnotePr")):
+            sect.remove(e)
+        refs = sect.findall(qn("w:headerReference")) + sect.findall(qn("w:footerReference"))
+        own = OxmlElement("w:footnotePr")
+        own.append(copy.deepcopy(fmt))
+        if refs:
+            refs[-1].addnext(own)
+        else:
+            sect.insert(0, own)
 
 
 def finish(doc, out):

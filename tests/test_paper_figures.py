@@ -11,7 +11,7 @@ from pptx import Presentation
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "academic-ppt" / "scripts"))
 import ppt_helpers as H
 from audit_deck import thin_panels, overlap_and_overflow
-from render_preview import _prepare_preview
+from render_preview import _default_outdir, _prepare_preview
 
 
 class FigureTests(unittest.TestCase):
@@ -67,6 +67,10 @@ class FigureTests(unittest.TestCase):
         _prepare_preview(self.path, folder)
         self.assertFalse(sheet.exists() or page.exists())
         self.assertTrue(unrelated.exists())
+        # Default preview directory stays in system temp rather than beside the .pptx
+        default_dir = Path(_default_outdir(str(self.path.with_suffix(".pptx"))))
+        self.assertNotEqual(default_dir.parent, self.path.parent)
+        self.assertEqual(default_dir.parent.name, "academic_ppt_preview")
 
     def test_first_content_page_is_checked_and_white_space_is_allowed(self):
         prs = H.new_presentation()

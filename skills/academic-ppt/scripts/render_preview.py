@@ -14,7 +14,7 @@ LibreOffice 路线会保留 PDF, 并用 pdffonts 列出实际使用的字体: �
 依赖:
   主路径: Windows + Microsoft PowerPoint + pywin32 + Pillow
   备选路径(非 Windows 或无 PowerPoint): LibreOffice (soffice) + PyMuPDF (fitz) + Pillow
-输出: <deck同目录>/<deck名>_preview/ 下的 sheet*.png 或 page*.png
+输出: 默认写到系统临时目录 <tmp>/academic_ppt_preview/<deck名>_<hash>/（不污染 .pptx 所在目录），可用 --out 指定目录
 """
 import argparse
 import hashlib
@@ -218,6 +218,13 @@ def _render_via_libreoffice(path, outdir, full_pages, allowed_fonts):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _default_outdir(path):
+    """Default to system temp so the deck's directory stays .pptx-only unless --out is passed."""
+    base = os.path.splitext(os.path.basename(path))[0]
+    tag = hashlib.sha256(os.path.abspath(path).encode('utf-8')).hexdigest()[:8]
+    return os.path.join(tempfile.gettempdir(), 'academic_ppt_preview', f'{base}_{tag}')
+
+
 def _prepare_preview(path, outdir):
     """Keep sheets and full-size pages together only for identical input bytes."""
     digest = hashlib.sha256()
@@ -246,10 +253,10 @@ def main():
     if not os.path.exists(path):
         print(f'文件不存在: {path}')
         return 2
-    base = os.path.splitext(os.path.basename(path))[0]
-    outdir = a.out or os.path.join(os.path.dirname(path), base + '_preview')
+    outdir = a.out or _default_outdir(path)
     os.makedirs(outdir, exist_ok=True)
     _prepare_preview(path, outdir)
+    print(f'OUT: {outdir}')
 
     try:
         _render_via_powerpoint(path, outdir, a.full)

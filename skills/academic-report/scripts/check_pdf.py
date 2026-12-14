@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """check_pdf.py: render a report and check its page layout.
 
-    python check_pdf.py report.docx            # LibreOffice → report.pdf (TOC refreshed), then check
+    python check_pdf.py report.docx            # LibreOffice → PDF (TOC refreshed) in the work folder, then check
     python check_pdf.py report.pdf             # LaTeX output: check only
-    python check_pdf.py report.pdf --sheet     # also write <name>_preview/sheet*.png contact sheets
+    python check_pdf.py report.pdf --sheet     # also write contact sheets sheet*.png to the work folder
     python check_pdf.py report.pdf --pages 5-9 # also write full-size PNGs of those pages
+    python check_pdf.py report.docx --pdf out/report.pdf   # also keep the rendered PDF there (a deliverable)
+
+Everything this script writes goes to --out (default: <system temp>/academic-report/<name>), never next to the
+report, so the user's folder only holds the deliverables.
 
 Per page it reports the blank space left at the bottom of the text block and flags:
   FAIL  a page that holds only figures or tables (no body text)
@@ -23,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -45,8 +50,8 @@ def lo_python():
     return None
 
 
-def to_pdf(docx):
-    pdf = docx.with_suffix(".pdf")
+def to_pdf(docx, out):
+    pdf = out / (docx.stem + ".pdf")
     py = lo_python()
     if py:
         subprocess.run([py, str(Path(__file__).with_name("lo_export.py")), str(docx), str(pdf)], check=True)
@@ -55,7 +60,7 @@ def to_pdf(docx):
         exe = shutil.which("soffice") or shutil.which("libreoffice")
         if not exe:
             sys.exit("LibreOffice is needed to render .docx (or export the PDF from Word and check that)")
-        subprocess.run([exe, "--headless", "--convert-to", "pdf", "--outdir", str(docx.parent), str(docx)],
+        subprocess.run([exe, "--headless", "--convert-to", "pdf", "--outdir", str(out), str(docx)],
                        check=True, capture_output=True)
     return pdf
 
@@ -151,9 +156,7 @@ def check(pdf, gap_cm, first):
     return fails
 
 
-def previews(pdf, sheet, pages):
-    out = Path(pdf).with_name(Path(pdf).stem + "_preview")
-    out.mkdir(exist_ok=True)
+def previews(pdf, sheet, pages, out):
     doc = pymupdf.open(pdf)
     if pages:
         a, _, b = pages.partition("-")
@@ -182,12 +185,18 @@ def main():
     ap.add_argument("--first", type=int, default=1, help="first page to check (skip cover and front matter)")
     ap.add_argument("--sheet", action="store_true")
     ap.add_argument("--pages", default="")
+    ap.add_argument("--out", help="work folder for the rendered PDF and previews (default: system temp)")
+    ap.add_argument("--pdf", help="also copy the PDF rendered from a .docx to this path")
     a = ap.parse_args()
     f = Path(a.file).resolve()
-    pdf = to_pdf(f) if f.suffix.lower() == ".docx" else f
+    out = Path(a.out or Path(tempfile.gettempdir()) / "academic-report" / f.stem).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    pdf = to_pdf(f, out) if f.suffix.lower() == ".docx" else f
+    if a.pdf and pdf != f:
+        shutil.copyfile(pdf, a.pdf)
     fails = check(pdf, a.gap, a.first)
     if a.sheet or a.pages:
-        previews(pdf, a.sheet, a.pages)
+        previews(pdf, a.sheet, a.pages, out)
     sys.exit(1 if fails else 0)
 
 

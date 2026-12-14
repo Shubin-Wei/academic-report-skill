@@ -254,6 +254,16 @@ def test_check_pdf_flags_float_inside_paragraph_and_lonely_figure(tmp_path):
     assert "alone on a page" in r.stdout
 
 
+def test_check_pdf_writes_only_to_work_folder(tmp_path):
+    deliver, work = tmp_path / "deliver", tmp_path / "work"
+    deliver.mkdir()
+    page = [("text", 100 + 20 * k, 72, "Body text line for the preview test page.") for k in range(30)]
+    make_pdf(deliver / "r.pdf", [page, page])
+    run("check_pdf.py", deliver / "r.pdf", "--sheet", "--pages", "1", "--out", work)
+    assert [f.name for f in deliver.iterdir()] == ["r.pdf"]
+    assert (work / "sheet1.png").exists() and (work / "page001.png").exists()
+
+
 def test_check_pdf_flags_caption_split_from_figure(tmp_path):
     full = [("text", 100 + 20 * k, 72, "Ordinary body text line that fills this page to the bottom.") for k in range(30)]
     first = full + [("img", 700, 790)]

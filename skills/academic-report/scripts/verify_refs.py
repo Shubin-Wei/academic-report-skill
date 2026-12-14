@@ -4,11 +4,12 @@
     python verify_refs.py report.md            # the entries under 参考文献 / References
     python verify_refs.py refs.txt             # one entry per line
     python verify_refs.py refs.bib             # BibTeX entries
+    python verify_refs.py report.md --out $WORKDIR   # also write the table <name>_refcheck.md there
 
 For each entry with a DOI it fetches the Crossref record and compares year, first-author surname and title;
 entries without a DOI are searched by title and the best match is shown so the DOI can be added.
 Chinese-language papers are often missing from Crossref: check those on the journal site or CNKI.
-Results go to stdout and to <name>_refcheck.md. Needs network access.
+Results go to stdout (and with --out to a table in that folder, never next to the report). Needs network access.
 """
 import json
 import re
@@ -89,21 +90,29 @@ def check(entry):
 
 
 def main():
-    if len(sys.argv) != 2:
+    args = sys.argv[1:]
+    out_dir = None
+    if "--out" in args:
+        k = args.index("--out")
+        out_dir, args = Path(args[k + 1]), args[:k] + args[k + 2:]
+    if len(args) != 1:
         sys.exit(__doc__)
-    path = Path(sys.argv[1])
+    path = Path(args[0])
     rows = []
     for i, e in enumerate(entries(path), 1):
         status, detail = check(e)
         rows.append((i, status, e, detail))
         print(f"[{i}] {status}\n    entry:    {e[:160]}\n    crossref: {detail[:160]}")
         time.sleep(0.2)
-    out = path.with_name(path.stem + "_refcheck.md")
-    with out.open("w", encoding="utf-8") as f:
-        f.write("| # | status | entry | Crossref |\n|---|---|---|---|\n")
-        for i, status, e, detail in rows:
-            f.write(f"| {i} | {status} | {e.replace('|', '/')} | {detail.replace('|', '/')} |\n")
-    print(f"\n{sum(r[1] == 'OK' for r in rows)}/{len(rows)} OK; table in {out}")
+    print(f"\n{sum(r[1] == 'OK' for r in rows)}/{len(rows)} OK")
+    if out_dir:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / (path.stem + "_refcheck.md")
+        with out.open("w", encoding="utf-8") as f:
+            f.write("| # | status | entry | Crossref |\n|---|---|---|---|\n")
+            for i, status, e, detail in rows:
+                f.write(f"| {i} | {status} | {e.replace('|', '/')} | {detail.replace('|', '/')} |\n")
+        print(f"table in {out}")
 
 
 if __name__ == "__main__":

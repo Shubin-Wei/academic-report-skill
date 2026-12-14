@@ -853,7 +853,9 @@ def main():
                     + [p.font.size.pt for p in tf.paragraphs if p.font.bold and p.font.size]
                     or [0]
                 )
-                if max_bold_sz >= 20 and n >= 3 and not is_fill_on(sh):
+                bold_chars = sum(len(r.text.strip()) for p in tf.paragraphs for r in p.runs if r.font.bold)
+                total_chars = max(1, len(re.sub(r'\s+', '', t)))
+                if max_bold_sz >= 20 and n >= 3 and not is_fill_on(sh) and (bold_chars / total_chars) >= 0.6:
                     body_bold_big.append(t[:14])
             if connectors < 2 and len(body_bold_big) >= 4:
                 W(f'主体区 ≥20 pt 粗体文本块过多({len(body_bold_big)} 处): 全页只留顶部主标题一个视觉重音，分图短标和图注降级为 16–18 pt')

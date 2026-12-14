@@ -292,12 +292,89 @@ _BULLET_SPECS = {
     "arrow": ("»", 90000),
     "hollow": ("□", 58000),
 }
+_EMPH_RE = re.compile(r"\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*|==([^\s=](?:[^=]*?[^\s=])?)==")
+
+
+def _resolve_color(col, default):
+    if col is None:
+        return default
+    if isinstance(col, str) and col in THEME:
+        return THEME[col]
+    return str(col).lstrip("#")
+
+
+def _is_rich_runs(obj):
+    return isinstance(obj, list) and bool(obj) and all(
+        isinstance(r, tuple) and len(r) == 2 and isinstance(r[1], dict) for r in obj
+    )
+
+
+def _plain_text(obj):
+    if _is_rich_runs(obj):
+        return "".join(str(t) for t, _ in obj)
+    return _EMPH_RE.sub(lambda m: m.group(1) or m.group(2), str(obj))
+
+
+def highlight_runs(text, keywords=None, color=None, accent2=None, base_color=None, parse_markup=True):
+    """Turn a string into styled runs with bold + colour keyword highlights.
+    Supports two lightweight inline markers (when parse_markup=True):
+      **keyword**  -> bold + primary highlight colour (default THEME['accent'])
+      ==keyword==  -> bold + secondary accent colour (default THEME['accent2'])
+    And/or explicit `keywords`: list of strings (highlighted in `color`/THEME['accent']) or
+    dict {keyword: hex_or_theme_key} (e.g. {'50 m': 'accent2', '1999年': 'accent'}).
+    Already-built rich run lists [(text, style_dict), ...] are returned unchanged."""
+    if _is_rich_runs(text):
+        return text
+    s = str(text)
+    c1 = _resolve_color(color, THEME["accent"])
+    c2 = _resolve_color(accent2, THEME["accent2"])
+    base_st = {"color": base_color} if base_color else {}
+    runs = []
+    if parse_markup and ("**" in s or "==" in s):
+        pos = 0
+        for m in _EMPH_RE.finditer(s):
+            if m.start() > pos:
+                runs.append((s[pos:m.start()], dict(base_st)))
+            if m.group(1) is not None:
+                runs.append((m.group(1), {"bold": True, "color": c1}))
+            else:
+                runs.append((m.group(2), {"bold": True, "color": c2}))
+            pos = m.end()
+        if pos < len(s):
+            runs.append((s[pos:], dict(base_st)))
+    else:
+        runs = [(s, dict(base_st))]
+
+    if keywords:
+        if isinstance(keywords, dict):
+            kw_map = {str(k): _resolve_color(v, c1) for k, v in keywords.items() if k}
+        else:
+            kw_map = {str(k): c1 for k in keywords if k}
+        if kw_map:
+            pat = re.compile("|".join(re.escape(k) for k in sorted(kw_map, key=len, reverse=True)))
+            out = []
+            for seg, st in runs:
+                if st.get("bold"):
+                    out.append((seg, st))
+                    continue
+                pos = 0
+                for m in pat.finditer(seg):
+                    if m.start() > pos:
+                        out.append((seg[pos:m.start()], dict(st)))
+                    out.append((m.group(0), {"bold": True, "color": kw_map[m.group(0)]}))
+                    pos = m.end()
+                if pos < len(seg):
+                    out.append((seg[pos:], dict(st)))
+            runs = out
+    return runs or [(s, dict(base_st))]
 
 
 def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align="l", anchor="t",
-                spacing=1.25, bullets=False, after=0, wrap=True, bullet_color=None):
+                spacing=1.25, bullets=False, after=0, wrap=True, bullet_color=None,
+                highlights=None, hi_color=None, parse_markup=True):
     """paras: list of str, or of [(text, {size, bold, color, italic, sub, sup})] for mixed runs in one paragraph.
-    Numbers keep their units on the same line (including m²/in³).
+    Inline keyword highlights: **keyword** (bold + THEME['accent'] or hi_color), ==keyword== (bold + THEME['accent2']),
+    or pass highlights=['kw1', ...] / {'kw1': 'accent2'}. Numbers keep their units on the same line.
     bullets: False (default), True (native PowerPoint '■' square bullet in THEME['accent'], never round '•'),
     or 'square'/'diamond'/'arrow'/'hollow' (or a custom single glyph)."""
     tb = slide.shapes.add_textbox(I(x), I(y), I(w), I(h))
@@ -305,7 +382,7 @@ def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align
     tf.word_wrap = wrap
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     tf.vertical_anchor = {"t": MSO_ANCHOR.TOP, "m": MSO_ANCHOR.MIDDLE, "b": MSO_ANCHOR.BOTTOM}[anchor]
-    if isinstance(paras, str):
+    if isinstance(paras, str) or _is_rich_runs(paras):
         paras = [paras]
     bchar, bsz = None, 75000
     if bullets:
@@ -335,7 +412,9 @@ def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align
             etree.SubElement(ppr, qn("a:buSzPct")).set("val", str(bsz))
             etree.SubElement(ppr, qn("a:buFont")).set("typeface", THEME["latin"])  # else LibreOffice uses OpenSymbol
             etree.SubElement(ppr, qn("a:buChar")).set("char", bchar)
-        for text, st in ([(para, {})] if isinstance(para, str) else para):
+        runs = highlight_runs(para, keywords=highlights, color=hi_color, base_color=color,
+                              parse_markup=parse_markup) if isinstance(para, str) else para
+        for text, st in runs:
             r = p.add_run()
             r.text = keep_units(text)
             set_run_font(r, st.get("size", size), st.get("bold", bold), st.get("color", color), st.get("italic", False))
@@ -345,9 +424,12 @@ def add_textbox(slide, x, y, w, h, paras, size=24, bold=False, color=None, align
 
 
 def add_items(slide, x, y, w, h, items, style="square", size=20, anchor="m", spacing=1.25,
-              gap=0.22, label_w=None, color=None, accent_color=None):
+              gap=0.22, label_w=None, color=None, accent_color=None,
+              highlights=None, hi_color=None, parse_markup=True):
     """Structured list with PowerPoint-native non-round bullets or clean hanging columns (never round '•' dots).
-    items: list of str, or list of (label, body) tuples.
+    items: list of str, rich run lists, or (label, body) tuples.
+    Keyword highlighting works in all styles via inline **primary** (bold + accent/hi_color) and ==secondary==
+    (bold + THEME['accent2']) markup, or via `highlights=['kw', ...]` / `{'kw': 'accent2'}`.
     style:
       'square'  — native PowerPoint '■' bullet in accent colour, single editable textbox with hanging indent (default)
       'diamond' — native PowerPoint '◆' bullet in accent colour (falls back to '■' in English/Arial)
@@ -361,33 +443,38 @@ def add_items(slide, x, y, w, h, items, style="square", size=20, anchor="m", spa
         return []
     ac = accent_color or THEME["accent"]
     ic = color or THEME["ink"]
+    hc = _resolve_color(hi_color, ac)
     if style in _BULLET_SPECS:
         paras = []
         for it in items:
-            if isinstance(it, (tuple, list)) and len(it) == 2:
-                paras.append([(f"{it[0]}：", {"bold": True, "color": ac}), (str(it[1]), {"color": ic})])
+            if not _is_rich_runs(it) and isinstance(it, (tuple, list)) and len(it) == 2:
+                body_runs = highlight_runs(it[1], keywords=highlights, color=hc, base_color=ic,
+                                           parse_markup=parse_markup)
+                paras.append([(f"{it[0]}：", {"bold": True, "color": ac})] + body_runs)
             else:
-                paras.append(str(it))
+                paras.append(highlight_runs(it, keywords=highlights, color=hc, base_color=ic,
+                                            parse_markup=parse_markup))
         tb = add_textbox(slide, x, y, w, h, paras, size=size, color=ic, anchor=anchor, spacing=spacing,
-                         bullets=style, after=max(10, int(round(gap * 72))), bullet_color=ac)
+                         bullets=style, after=max(10, int(round(gap * 72))), bullet_color=ac,
+                         parse_markup=False)
         return [tb]
     # Normalize items to (head, body) pairs
     norm = []
     for idx, it in enumerate(items, 1):
-        if isinstance(it, (tuple, list)) and len(it) == 2:
-            norm.append((str(it[0]), str(it[1])))
+        if not _is_rich_runs(it) and isinstance(it, (tuple, list)) and len(it) == 2:
+            norm.append((str(it[0]), it[1]))
         else:
-            s_it = str(it)
             if style == "num":
-                norm.append((f"{idx:02d}", s_it))
+                norm.append((f"{idx:02d}", it))
             elif style in ("dash", "square", "arrow"):
-                norm.append(({"dash": "—", "square": "▪", "arrow": "▸"}[style], s_it))
+                norm.append(({"dash": "—", "square": "▪", "arrow": "▸"}[style], it))
             else:
-                norm.append(("", s_it))
+                norm.append(("", it))
 
     def _est_lines(txt, sz, col_w):
         avail = max(col_w - 0.05, 0.5)
-        return sum(max(1, math.ceil(text_width(keep_units(seg), sz) / avail)) for seg in txt.split("\n"))
+        plain = _plain_text(txt)
+        return sum(max(1, math.ceil(text_width(keep_units(seg), sz) / avail)) for seg in plain.split("\n"))
 
     if style == "stack":
         head_sz = max(16, size - 2)
@@ -404,7 +491,8 @@ def add_items(slide, x, y, w, h, items, style="square", size=20, anchor="m", spa
                 shapes.append(add_textbox(slide, x, cur_y, w, hh + 0.06, head, size=head_sz, bold=True,
                                           color=ac, anchor="t", spacing=1.0))
             shapes.append(add_textbox(slide, x, cur_y + hh + (0.04 if head else 0.0), w, bh + 0.08, body,
-                                      size=size, color=ic, anchor="t", spacing=spacing))
+                                      size=size, color=ic, anchor="t", spacing=spacing,
+                                      highlights=highlights, hi_color=hc, parse_markup=parse_markup))
             cur_y += th + gap
         return shapes
 
@@ -434,7 +522,8 @@ def add_items(slide, x, y, w, h, items, style="square", size=20, anchor="m", spa
         shapes.append(add_textbox(slide, x, cur_y, lw, ih + 0.06, head, size=h_sz, bold=True, color=ac,
                                   align="l", anchor="t", spacing=1.0, wrap=wrap_head))
         shapes.append(add_textbox(slide, x + lw + col_gap, cur_y, bw, ih + 0.08, body, size=size, color=ic,
-                                  align="l", anchor="t", spacing=spacing))
+                                  align="l", anchor="t", spacing=spacing,
+                                  highlights=highlights, hi_color=hc, parse_markup=parse_markup))
         cur_y += ih + gap
     return shapes
 
@@ -1048,11 +1137,12 @@ def end_slide(prs, text=None, notes=""):
     return s
 
 
-def conclusion_slide(prs, points, headline, figure=None, cite=None, kicker=None, notes=""):
+def conclusion_slide(prs, points, headline, figure=None, cite=None, kicker=None, notes="",
+                     highlights=None, hi_color=None):
     """Last slide of the talk, left on screen during questions.
     headline: the one sentence the audience should take home (the talk's message, not the word "结论").
-    points: 2–4 numbered lines (str, or a list of runs as in add_textbox) that answer the opening question with their
-    key numbers and end with what the result means or what comes next.
+    points: 2–4 numbered lines (str with optional **primary**/==accent2== keyword highlights, or rich runs) that
+    answer the opening question with their key numbers and end with what the result means or what comes next.
     figure: the key result figure, on the right, so the page is recognisable during questions.
     Thanks and the invitation to ask are said in the script, not set in large type at the bottom."""
     s = content_slide(prs, kicker or label("conclusions"), headline, cite, notes, section="")
@@ -1065,8 +1155,13 @@ def conclusion_slide(prs, points, headline, figure=None, cite=None, kicker=None,
         y = y0 + dy * k
         add_textbox(s, 0.5, y, 0.6, dy, str(k + 1), size=size, bold=True, color=THEME["accent"], anchor="m",
                     spacing=1.0)
-        lines = split_two_lines(keep_units(pt), size, text_w) if isinstance(pt, str) else [pt]  # break at a comma
-        add_textbox(s, 1.1, y, text_w, dy, lines, size=size, anchor="m", spacing=1.12)
+        if isinstance(pt, str):
+            has_markup = ("**" in pt or "==" in pt)
+            lines = [pt] if has_markup else split_two_lines(keep_units(pt), size, text_w)
+        else:
+            lines = [pt]
+        add_textbox(s, 1.1, y, text_w, dy, lines, size=size, anchor="m", spacing=1.12,
+                    highlights=highlights, hi_color=hi_color)
     if figure:
         fx = 1.1 + text_w + 0.4
         add_picture_fit(s, figure, fx, TOP, W - 0.5 - fx, BOTTOM - TOP, ha="r", va="m")

@@ -48,10 +48,12 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # H.add_three_line_table(s, [["数据", "数量", "时段"], ["站点", "12 个", "2022–2024"]],
 #                        rx, H.TOP + 0.6, H.W - 0.5 - rx, 2.6, col_widths=[2.0, 1.1, 2.0], size=18)
 # Or PowerPoint-native non-round bullets & structured lists via add_items (avoid round • dots & bare dashes —):
-# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], ["测深见上盘向海移约50 m，尚未证实破裂直达海沟", "三期观测覆盖1999年基线与2011年两次复测"], style="square")
-# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], ["主断层沿沉积层延伸并分出分支逆断层", "上盘推覆约50 m诱发陆坡失稳滑塌"], style="num")
-# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("1999年", "震前基线剖面"), ("2011年3月", "震后11天同线复测")], style="kv")
-# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("样本范围", "n = 120，覆盖三个夏季"), ("对比限制", "复测距主震11天，不排除余滑")], style="stack")
+# Inline keyword highlight (bold + colour): **primary** (THEME["accent"]) and ==secondary== (THEME["accent2"]),
+# or pass highlights=["50 m", "浅部滑移"] / highlights={"50 m": "accent2"}. Keep restrained: 1-2 keywords per item.
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], ["测深见上盘向海移约==50 m==，直接指向**浅部巨量滑移**", "三期观测覆盖**1999年基线**与2011年两次复测"], style="square")
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], ["主断层沿沉积层延伸并分出分支逆断层", "上盘推覆约50 m诱发陆坡失稳滑塌"], style="num", highlights={"50 m": "accent2", "主断层": "accent"})
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("1999年", "震前基线剖面"), ("2011年3月", "震后==11天==同线复测")], style="kv")
+# H.add_items(s, rx, fig[1], H.W - 0.5 - rx, fig[3], [("样本范围", "n = ==120==，覆盖三个夏季"), ("对比限制", "复测距主震11天，不排除**余滑**")], style="stack")
 # Native PowerPoint bullet symbols (accent-coloured, fallback-free, editable): style="square" (■), "diamond" (◆), "arrow" (»), "hollow" (□).
 # For two stacked left figures (before/after), align two separate right add_items blocks to top fig & bottom fig!
 

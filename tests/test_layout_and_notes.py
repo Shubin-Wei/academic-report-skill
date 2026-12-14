@@ -228,6 +228,62 @@ class LayoutAndNotesTests(unittest.TestCase):
         H.save(prs2, str(ab_out))
         self.assertIn("论文式子图编号", run("audit_deck.py", ab_out))
 
+    def test_keyword_highlights_inline_and_dict_and_audit_allows_restrained_bold(self):
+        prs = H.new_presentation()
+        s = H.content_slide(prs, "结果", "浅部滑移幅度与构造响应特征", None, self.notes)
+        H.add_picture_fit(s, str(self.fig), 0.5, H.TOP, 6.2, 4.6, ha="l")
+        [tb] = H.add_items(
+            s, 7.1, H.TOP, 5.7, 4.6,
+            [
+                "测深见上盘向海水平位移约==50 m==，支撑**浅部巨量滑移**判断",
+                "复测距主震仅==11天==，尚不能完全排除早期余滑贡献",
+            ],
+            style="square",
+            size=20,
+        )
+        p0_runs = [(r.text, bool(r.font.bold), str(r.font.color.rgb)) for r in tb.text_frame.paragraphs[0].runs]
+        self.assertIn(("50\u00a0m", True, H.THEME["accent2"]), p0_runs)
+        self.assertIn(("浅部巨量滑移", True, H.THEME["accent"]), p0_runs)
+        self.assertNotIn("**", tb.text_frame.text)
+        self.assertNotIn("==", tb.text_frame.text)
+
+        # 4 num-style items at 20pt each with 1 keyword highlight via dict must NOT trigger body_bold_big
+        s2 = H.content_slide(prs, "方法", "四条地震与测深观测约束", None, self.notes)
+        H.add_picture_fit(s2, str(self.fig), 0.5, H.TOP, 5.8, 4.8, ha="l")
+        shapes = H.add_items(
+            s2, 6.7, H.TOP, 6.1, 4.8,
+            [
+                "1999年基线测线覆盖外缘海沟轴与陆坡趾部",
+                "2011年3月复测在主震11天后完成同线采集",
+                "主断层倾角约7°且沿弱沉积层向上传播至海底",
+                "水深差分给出约50 m向海水平推覆与7 m垂向隆升",
+            ],
+            style="num",
+            size=20,
+            highlights={"50 m": "accent2", "主断层": "accent", "1999年基线": "accent", "11天后": "accent2"},
+        )
+        body_runs = [
+            (r.text, bool(r.font.bold), str(r.font.color.rgb))
+            for sh in shapes[1::2]
+            for p in sh.text_frame.paragraphs
+            for r in p.runs
+        ]
+        self.assertIn(("50\u00a0m", True, H.THEME["accent2"]), body_runs)
+        self.assertIn(("主断层", True, H.THEME["accent"]), body_runs)
+
+        H.conclusion_slide(
+            prs,
+            ["上盘推覆约==50 m==，证实**破裂直达海沟轴**", "下一步需结合岩芯约束滑移摩擦性质"],
+            "浅部巨量滑移是2011年海啸异常放大的主因",
+            figure=str(self.fig),
+            notes=self.notes,
+        )
+        out = self.dir / "highlights.pptx"
+        H.save(prs, str(out))
+        result = run("audit_deck.py", out)
+        self.assertIn("FAIL (0)", result)
+        self.assertNotIn("主体区 ≥20 pt 粗体文本块过多", result)
+
 
 if __name__ == "__main__":
     unittest.main()

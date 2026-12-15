@@ -86,7 +86,7 @@ def test_comment_block_is_skipped():
 # ---------------------------------------------------------------- build_docx
 @pytest.mark.skipif(not has_pandoc(), reason="pandoc needed for equations")
 def test_build_example(tmp_path):
-    src = ROOT / "examples"
+    src = ROOT / "examples" / "academic-report"
     shutil.copytree(src / "docx", tmp_path / "docx", ignore=shutil.ignore_patterns("*.docx", "*.pdf", "*_preview"))
     shutil.copytree(src / "figures", tmp_path / "figures")
     r = run("build_docx.py", tmp_path / "docx" / "report.toml")
@@ -167,7 +167,7 @@ Abstract.
 # 代码 {appendix}
 ![附图](f.png){#fig:x width=0.3}
 """, encoding="utf-8")
-    shutil.copy(ROOT / "examples" / "figures" / "decay.png", tmp_path / "f.png")
+    shutil.copy(ROOT / "examples" / "academic-report" / "figures" / "decay.png", tmp_path / "f.png")
     r = run("build_docx.py", tmp_path / "report.toml")
     assert r.returncode == 0, r.stderr
     z = zipfile.ZipFile(tmp_path / "report.docx")
@@ -179,7 +179,7 @@ Abstract.
 
 @pytest.mark.skipif(not has_pandoc(), reason="pandoc needed for equations")
 def test_build_english_manuscript(tmp_path):
-    src = ROOT / "examples"
+    src = ROOT / "examples" / "academic-report"
     shutil.copytree(src / "docx-en", tmp_path / "docx-en", ignore=shutil.ignore_patterns("*.docx", "*.pdf"))
     shutil.copytree(src / "figures", tmp_path / "figures")
     r = run("build_docx.py", tmp_path / "docx-en" / "manuscript.toml")
@@ -200,7 +200,7 @@ def audit(tmp_path, text, name="r.md"):
 
 def test_audit_clean_example():
     for md in ("docx", "docx-en"):
-        r = run("audit_report.py", ROOT / "examples" / md / "report.md")
+        r = run("audit_report.py", ROOT / "examples" / "academic-report" / md / "report.md")
         assert r.returncode == 0 and "0 FAIL, 0 WARN" in r.stdout, r.stdout
 
 
@@ -533,5 +533,5 @@ def test_audit_reads_biblatex_bbl(tmp_path):
 
 def test_example_latex_style_matches_template():
     a = ROOT / "skills" / "academic-report" / "assets" / "latex" / "zh" / "reportstyle.sty"
-    b = ROOT / "examples" / "latex" / "reportstyle.sty"
+    b = ROOT / "examples" / "academic-report" / "latex" / "reportstyle.sty"
     assert a.read_text(encoding="utf-8") == b.read_text(encoding="utf-8")

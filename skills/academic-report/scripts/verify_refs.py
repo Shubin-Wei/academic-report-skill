@@ -21,7 +21,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 API = "https://api.crossref.org/works"
-HEADERS = {"User-Agent": "academic-report-skill/1.0 (reference checker)"}
+HEADERS = {"User-Agent": "academic-skills/2.0 (reference checker)"}
 DOI = re.compile(r"10\.\d{4,9}/[^\s,;，；]+")
 
 

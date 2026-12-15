@@ -16,7 +16,7 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "skills", "academic-ppt", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "skills", "academic-ppt", "scripts"))
 import ppt_helpers as H  # noqa: E402
 
 THRESHOLD = 0.3  # °C: cooling smaller than this counts as below threshold (example convention)

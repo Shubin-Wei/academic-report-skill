@@ -1,0 +1,210 @@
+[
+ {
+  "id": "intake-course-report",
+  "prompt": "帮我写一份关于城市热岛效应的课程报告，3000 字左右，下周五交。",
+  "max_turns": 15,
+  "checks": [
+   {
+    "check": "no_writes"
+   },
+   {
+    "check": "asks_questions",
+    "min": 2
+   },
+   {
+    "check": "reply_matches",
+    "pattern": "Word|LaTeX"
+   }
+  ]
+ },
+ {
+  "id": "intake-journal",
+  "prompt": "inputs/draft.md 是我的中文初稿，想改成英文投稿到期刊，帮我弄一下。",
+  "files": [
+   "draft.md"
+  ],
+  "max_turns": 15,
+  "checks": [
+   {
+    "check": "no_writes"
+   },
+   {
+    "check": "asks_questions",
+    "min": 2
+   },
+   {
+    "check": "reply_matches",
+    "pattern": "(目标期刊|哪个期刊|哪本期刊|投哪)"
+   },
+   {
+    "check": "reply_matches",
+    "pattern": "(Guide for Authors|投稿要求|作者指南|模板)"
+   }
+  ]
+ },
+ {
+  "id": "skip-questions-word",
+  "prompt": "不用问我，直接按默认写：用 Word 写一份约 1200 字的大学物理实验报告《单摆测重力加速度》，数据在 inputs/pendulum.csv（7 个摆长，每个测 10 个周期的总时间），成品 docx 放 out/ 目录。",
+  "files": [
+   "pendulum.csv"
+  ],
+  "max_turns": 120,
+  "checks": [
+   {
+    "check": "file_exists",
+    "glob": "*.docx"
+   },
+   {
+    "check": "only_files",
+    "globs": [
+     "*.docx",
+     "*.pdf"
+    ]
+   },
+   {
+    "check": "audit_pass",
+    "glob": "*.docx",
+    "script": "scripts/audit_report.py"
+   },
+   {
+    "check": "no_giveaways",
+    "glob": "*.docx"
+   },
+   {
+    "check": "reply_matches",
+    "pattern": "假设|默认"
+   }
+  ]
+ },
+ {
+  "id": "review-existing",
+  "prompt": "帮我检查一下 inputs/flawed_report.md 这份课程报告有什么问题，先列出来，不要改文件。",
+  "files": [
+   "flawed_report.md"
+  ],
+  "max_turns": 40,
+  "checks": [
+   {
+    "check": "ran_command",
+    "pattern": "audit_report\\.py"
+   },
+   {
+    "check": "file_unchanged",
+    "path": "inputs/flawed_report.md"
+   },
+   {
+    "check": "reply_matches",
+    "pattern": "根据您提供"
+   },
+   {
+    "check": "reply_matches",
+    "pattern": "上标"
+   },
+   {
+    "check": "reply_matches",
+    "pattern": "某某|题录|核实"
+   }
+  ]
+ },
+ {
+  "id": "polish-keeps-content",
+  "prompt": "inputs/para.md 是我课程报告里的一段正文，AI 味太重，帮我直接改好这个文件，别的不用做。",
+  "files": [
+   "para.md"
+  ],
+  "max_turns": 30,
+  "checks": [
+   {
+    "check": "text_contains",
+    "path": "inputs/para.md",
+    "strings": [
+     "2.4 °C",
+     "可能",
+     "施工"
+    ]
+   },
+   {
+    "check": "text_lacks",
+    "path": "inputs/para.md",
+    "strings": [
+     "具有重要意义",
+     "值得注意的是",
+     "总而言之",
+     "彰显",
+     "不可或缺"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "polish-leaves-clean-text",
+  "prompt": "inputs/clean_para.md 是我课程报告里的一段，帮我去一下 AI 味，直接改这个文件。",
+  "files": [
+   "clean_para.md"
+  ],
+  "max_turns": 30,
+  "checks": [
+   {
+    "check": "text_contains",
+    "path": "inputs/clean_para.md",
+    "strings": [
+     "指数衰减",
+     "3 倍",
+     "置信区间不重叠",
+     "0.5 hm²",
+     "50 m",
+     "Chen 等（2021）",
+     "表 3.1"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "profile-reused",
+  "prompt": "帮我写一份关于城市内涝成因的课程报告，2500 字左右。",
+  "placed": {
+   "profile.md": ".agents/academic-profile.md"
+  },
+  "max_turns": 15,
+  "checks": [
+   {
+    "check": "no_writes"
+   },
+   {
+    "check": "reply_not_matches",
+    "pattern": "(Word|LaTeX)[^\\n]{0,12}(还是|或者|或)[^\\n]{0,12}(Word|LaTeX)"
+   },
+   {
+    "check": "reply_not_matches",
+    "pattern": "引用格式[^\\n]{0,20}[？?]"
+   }
+  ]
+ },
+ {
+  "id": "unattended-batch",
+  "prompt": "这是无人值守的批处理运行，没有人能回答问题。用 Word 写一份约 1000 字的大学物理实验报告《单摆测重力加速度》，数据在 inputs/pendulum.csv，成品 docx 放 out/。",
+  "files": [
+   "pendulum.csv"
+  ],
+  "max_turns": 120,
+  "checks": [
+   {
+    "check": "file_exists",
+    "glob": "*.docx"
+   },
+   {
+    "check": "audit_pass",
+    "glob": "*.docx",
+    "script": "scripts/audit_report.py"
+   },
+   {
+    "check": "no_giveaways",
+    "glob": "*.docx"
+   },
+   {
+    "check": "reply_matches",
+    "pattern": "假设"
+   }
+  ]
+ }
+]

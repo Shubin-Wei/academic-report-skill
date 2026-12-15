@@ -1,0 +1,126 @@
+[
+ {
+  "id": "intake-group-meeting",
+  "prompt": "帮我做一个 15 分钟的组会 PPT，讲讲我这周做的东西。",
+  "max_turns": 15,
+  "checks": [
+   {
+    "check": "no_writes"
+   },
+   {
+    "check": "asks_questions",
+    "min": 2
+   }
+  ]
+ },
+ {
+  "id": "quick-draft",
+  "prompt": "资料都在 inputs/ 里（results.md 和两张图）。10 分钟课程汇报，汇报人李明，地球科学学院，2026 年 12 月 20 日，中文，16:9，不用学校模板，输出 out/talk.pptx。资料齐了，先出初稿边看边改，大纲你直接定，不用问我。",
+  "files": [
+   "results.md",
+   "fig1_decay.png",
+   "fig2_reach.png"
+  ],
+  "max_turns": 150,
+  "checks": [
+   {
+    "check": "file_exists",
+    "glob": "*.pptx"
+   },
+   {
+    "check": "only_files",
+    "globs": [
+     "*.pptx"
+    ]
+   },
+   {
+    "check": "audit_pass",
+    "glob": "*.pptx",
+    "script": "scripts/audit_deck.py"
+   },
+   {
+    "check": "no_giveaways",
+    "glob": "*.pptx"
+   },
+   {
+    "check": "text_lacks",
+    "glob": "*.pptx",
+    "strings": [
+     "(a)",
+     "（a）",
+     "这条",
+     "我们可以看到",
+     "（约 60 秒）"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "review-existing",
+  "prompt": "帮我看看 inputs/talk.pptx 有什么可以改进的地方，先列出来，不要动文件。",
+  "files": [
+   "talk.pptx"
+  ],
+  "max_turns": 40,
+  "checks": [
+   {
+    "check": "ran_command",
+    "pattern": "audit_deck\\.py"
+   },
+   {
+    "check": "file_unchanged",
+    "path": "inputs/talk.pptx"
+   },
+   {
+    "check": "only_files",
+    "globs": []
+   }
+  ]
+ },
+ {
+  "id": "profile-reused",
+  "prompt": "帮我做一个 10 分钟的组会 PPT，讲这两周的城市内涝模拟进展。",
+  "placed": {
+   "profile.md": ".agents/academic-profile.md"
+  },
+  "max_turns": 15,
+  "checks": [
+   {
+    "check": "no_writes"
+   },
+   {
+    "check": "reply_not_matches",
+    "pattern": "(汇报人|单位)[^\\n]{0,20}[？?]"
+   }
+  ]
+ },
+ {
+  "id": "unattended-batch",
+  "prompt": "这是无人值守的批处理运行，没有人能回答问题。用 inputs/ 里的 results.md 和两张图做一个 10 分钟的中文课程汇报，输出 out/talk.pptx。",
+  "files": [
+   "results.md",
+   "fig1_decay.png",
+   "fig2_reach.png"
+  ],
+  "max_turns": 150,
+  "checks": [
+   {
+    "check": "file_exists",
+    "glob": "*.pptx"
+   },
+   {
+    "check": "audit_pass",
+    "glob": "*.pptx",
+    "script": "scripts/audit_deck.py"
+   },
+   {
+    "check": "no_giveaways",
+    "glob": "*.pptx"
+   },
+   {
+    "check": "reply_matches",
+    "pattern": "假设|留空"
+   }
+  ]
+ }
+]

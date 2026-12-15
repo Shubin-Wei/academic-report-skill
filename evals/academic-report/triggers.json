@@ -1,0 +1,22 @@
+[
+ {"query": "帮我写一份关于城市热岛效应的课程报告，3000 字左右，下周五交，老师要求 Word 版", "should_trigger": true},
+ {"query": "我的本科毕业论文要按学校的写作规范排版，规范文件在 docs/规范.pdf，正文我已经写了一半在 thesis/ 里，帮我接着写第三章并把格式弄好", "should_trigger": true},
+ {"query": "这是我写的实验报告 lab3.docx，帮我看看有没有问题，尤其是参考文献格式和图表", "should_trigger": true},
+ {"query": "想把 draft_zh.md 这篇中文初稿改成英文投 Journal of Geophysical Research，需要按期刊格式来", "should_trigger": true},
+ {"query": "写一篇关于深度学习在地震检测中应用的文献综述，大概 8000 字，要 LaTeX，引用用 GB/T 7714 顺序编码制", "should_trigger": true},
+ {"query": "开题报告怎么写？我研一，课题是背景噪声成像，学院给了一个 Word 表格模板 kaiti.docx", "should_trigger": true},
+ {"query": "导师在我的论文 docx 里加了二十多条批注，帮我逐条处理一下", "should_trigger": true},
+ {"query": "can you help me write up my course project report on solar panel efficiency? it needs to be in LaTeX with an abstract and references, around 10 pages", "should_trigger": true},
+ {"query": "我这份读书报告读起来 AI 味很重，老师可能会看出来，帮我把全文改得像自己写的，文件是 reading_report.docx", "should_trigger": true},
+ {"query": "作业要求写一份 2000 字的实习报告，我在中石化实习了两个月，帮我起个提纲然后写", "should_trigger": true},
+ {"query": "帮我把这份课程报告 report.docx 做成 10 分钟的汇报 PPT", "should_trigger": false},
+ {"query": "下周组会要讲文献，帮我做个 journal club 的 slides，论文是 kodaira2012.pdf", "should_trigger": false},
+ {"query": "帮我设计一张 A0 学术海报，内容是我的硕士课题，会议要求竖版", "should_trigger": false},
+ {"query": "把这句话翻译成英文：本文利用背景噪声成像方法得到了研究区的三维速度结构", "should_trigger": false},
+ {"query": "给导师写一封邮件，说明我下周要请假去开会，语气正式一点", "should_trigger": false},
+ {"query": "帮我写一篇公众号科普文章，介绍地震是怎么发生的，面向中学生，轻松一点", "should_trigger": false},
+ {"query": "我想做一份简历投地球物理方向的博士，帮我改改 cv.docx", "should_trigger": false},
+ {"query": "用 python 读取 report.docx 里所有表格，转成 csv 保存", "should_trigger": false},
+ {"query": "帮我写学院年度工作总结的公文，按党政机关公文格式", "should_trigger": false},
+ {"query": "这个 matplotlib 图的中文显示成方框了，怎么解决", "should_trigger": false}
+]

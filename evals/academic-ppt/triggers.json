@@ -1,0 +1,22 @@
+[
+ {"query": "帮我做一个 15 分钟的组会 PPT，讲我这周做的背景噪声频散测量，图都在 figs/ 里", "should_trigger": true},
+ {"query": "下周要在 AGU 做 12 分钟的口头报告，论文 paper.pdf 已经发表了，帮我把它做成 slides，英文", "should_trigger": true},
+ {"query": "我的硕士答辩 PPT 在 defense.pptx，导师说太乱了，帮我看看怎么改", "should_trigger": true},
+ {"query": "journal club 轮到我讲 Kodaira 2012 那篇，帮我准备 20 分钟的幻灯片和讲稿", "should_trigger": true},
+ {"query": "课程汇报要用学校的 PPT 模板 sysu.pptx，内容是我写的课程报告 report.docx，10 分钟", "should_trigger": true},
+ {"query": "帮我把 talk.pptx 每页的备注写成完整讲稿，控制在 15 分钟以内", "should_trigger": true},
+ {"query": "开题报告要做 PPT 答辩，题目是城市绿地的降温效应，大概 15 页", "should_trigger": true},
+ {"query": "can you turn my thesis chapter 3 (chapter3.pdf) into a 10-minute conference talk deck with speaker notes?", "should_trigger": true},
+ {"query": "这份会议报告 slides.pptx 字太多了，每页都像论文，帮我改成适合投影的", "should_trigger": true},
+ {"query": "组会上要讲文献综述，比较三种方法的优缺点，帮我做个 PPT", "should_trigger": true},
+ {"query": "帮我把这份 PPT 的内容整理成一篇 3000 字的课程报告，Word 版", "should_trigger": false},
+ {"query": "帮我写本科毕业论文的第二章文献综述，LaTeX，引用用 GB/T 7714", "should_trigger": false},
+ {"query": "做一个公司产品发布会的 PPT，面向投资人，要有市场规模和商业模式", "should_trigger": false},
+ {"query": "下周给新生做一个经验分享会，讲讲怎么选导师和读研要注意什么，做个轻松点的 PPT", "should_trigger": false},
+ {"query": "帮我设计一张 A0 学术海报，竖版，内容是我的硕士课题", "should_trigger": false},
+ {"query": "用 python-pptx 批量把一个文件夹里所有 pptx 的字体替换成微软雅黑", "should_trigger": false},
+ {"query": "帮我把 talk.pptx 转成 PDF", "should_trigger": false},
+ {"query": "给社区小学生做一个地震科普宣讲，要有趣，配点动画", "should_trigger": false},
+ {"query": "这张 matplotlib 图的配色怎么改成色盲友好的", "should_trigger": false},
+ {"query": "帮我把这篇英文论文摘要翻译成中文", "should_trigger": false}
+]

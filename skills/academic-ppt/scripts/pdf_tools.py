@@ -8,7 +8,7 @@
         read off a page rendered with `pages PDF PAGE PAGE --cols 1 --width 1000`
 
 Cut the figure without its caption, then look at every crop: neighbouring text or panels, flattened circles,
-cut-off legends, watermarks. Record the page and box of each crop in the talk's scripts/crop_figures.py.
+cut-off legends, watermarks. Record the page and box of each crop in a crop_figures.py kept with the build scripts.
 """
 import argparse
 from pathlib import Path

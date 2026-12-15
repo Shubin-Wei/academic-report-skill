@@ -1,8 +1,0 @@
-{
-  "name": "academic-ppt",
-  "description": "中英文学术汇报 PPT：先定结构再改格式，论断—证据配图与图上标注，逐句出处核对，备注讲稿与上台提示词，审计与渲染自检。",
-  "version": "1.0.0",
-  "author": { "name": "Shubin Wei" },
-  "license": "MIT",
-  "keywords": ["academic", "presentation", "pptx", "slides", "speaker-notes", "bilingual", "chinese", "english"]
-}

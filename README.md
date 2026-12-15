@@ -1,14 +1,39 @@
-# academic-report
+# academic-skills
 
 English | [简体中文](README.zh-CN.md)
 
-An agent skill for academic written reports: course reports, literature reviews, lab reports, homework, course design and project reports, research proposals, reading and internship reports, bachelor's and master's theses, and journal manuscripts, in Chinese or English. It follows the open [Agent Skills](https://agentskills.io) format and works with Claude Code, Codex, Antigravity (agy), Gemini CLI, Cursor, GitHub Copilot, OpenCode and other agents that read `SKILL.md`.
+Your agent can already produce a report or a deck. These skills make it produce one that survives the reader who grades it: your school's or journal's rules, sources that can be checked, figures that carry the evidence, and text that reads like you wrote it.
 
-![Example report built with academic-report](assets/preview-en.png)
+Two agent skills for academic work in Chinese or English, in one repository: **academic-report** writes and checks course reports, theses and journal manuscripts as Word or LaTeX; **academic-ppt** builds research talks as PowerPoint with a rehearsal script in the notes. Both follow the open [Agent Skills](https://agentskills.io) format and work with Claude Code, Codex, Antigravity, Gemini CLI, Cursor, GitHub Copilot, OpenCode and other agents that read `SKILL.md`.
+
+| Skill | Use it for | You get |
+|---|---|---|
+| [academic-report](#academic-report) | course reports, literature reviews, lab reports, homework, proposals, reading and internship reports, theses, journal manuscripts | `.docx`, or LaTeX sources and `.pdf` |
+| [academic-ppt](#academic-ppt) | group meetings, conference and course talks, journal clubs, proposal and thesis defences | `.pptx` with the full script in the notes |
+
+## academic-report
+
+An agent skill for academic written reports: course reports, literature reviews, lab reports, homework, course design and project reports, research proposals, reading and internship reports, bachelor's and master's theses, and journal manuscripts, in Chinese or English.
+
+![Example report built with academic-report](assets/academic-report/preview-en.png)
 
 *The English example (simulated data) built with `build_docx.py` as a course report (top: cover, methods with a numbered equation, results with figure, note and three-line table, APA 7 reference list) and, from the same text, as a journal manuscript (bottom: title page, double spacing, line numbers, figure captions at the end). The Chinese example, in Word and LaTeX, is shown in the [Chinese README](README.zh-CN.md).*
 
-It runs the whole process, not only the typesetting:
+### What changes when the skill is on
+
+- **It asks before it writes.** The first reply is a few questions (Word or LaTeX, whose rules, which front matter, which citation style), each with a recommended answer, and then it waits. With your consent it saves the settings that do not change (school, rules, citation style, your corrections) to `.agents/academic-profile.md`, shared with academic-ppt, so it asks only what is new next time.
+- **Structure comes before formatting.** The outline starts from the questions the report answers; you confirm it before any text is written.
+- **Every fact can be traced.** Each borrowed statement is matched to a sentence in its source, and the reference list is checked against Crossref.
+- **The text reads like the author's.** Filler, symmetrical padding, assistant phrasing and chat residue are rewritten into the report's own objects and evidence; facts, hedges and real step words are kept.
+- **It checks before hand-in.** Audit scripts check the wording, citations and figure placement, and a render check goes through the PDF page by page; `evals/` tests the skill itself with real agent runs.
+
+| Before | After |
+|---|---|
+| Urban parks play a crucial role in mitigating urban heat and have attracted wide attention. | Within about 300 m of large parks, afternoon air temperature is lower than in streets farther away. |
+| 此外，值得注意的是，小型公园在一定程度上也可能具有一定的降温作用。 | 面积小于 2 hm² 的公园，边界外 50 m 处已测不到降温（表 3.2）。 |
+
+<details>
+<summary><strong>Everything it handles</strong></summary>
 
 - **Asks before writing**: the first reply is only questions, and the agent stops until you answer (no files, outline or text before that): LaTeX or Word; the school's writing rules, the journal's guide or a sample report to follow; cover, title page, declarations, abstracts, contents, acknowledgements and appendices; the citation style (GB/T 7714—2015 author–year or numeric, GB/T 7714—2025, APA 7, journal styles) and other language rules. For a journal manuscript it first asks for the target journal, its guide for authors and its template, and the journal's format wins. The answers go into a one-page rules sheet that the formatting and the checks follow.
 - **Only the finished files**: by default only the `.docx`, or the LaTeX sources and `.pdf` (plus a PDF of the Word version when asked), go into your folder; the rules sheet, outline, source check, scripts and previews stay in a system temp folder, are shown to you in the conversation, and are exported only on request.
@@ -21,47 +46,7 @@ It runs the whole process, not only the typesetting:
 - **Skeletons per document type**: course reports and reviews, theses, lab reports, homework, course design, research proposals, reading reports, internship reports and journal manuscripts.
 - **Checks**: an audit of wording, the four AI-style traits, labels (glosses repeated, quoted phrases without a source, words joined by dashes), giveaways (chat residue, placeholders, emoji, Markdown marks left in Word or LaTeX), Chinese quotes (straight, unpaired, or in a Western font in Word), paragraphs crowded with numbers, heading punctuation, citations (including numbers not set as superscript), diagrams drawn in the document (TikZ, Mermaid, Word shapes, SmartArt), figure/table mentions (each float after its first mention) and reference entries without a closing full stop, with the abstract length and keyword count (reads `.md`, `.docx` and `.tex`), and a page check of the rendered PDF (a figure or table before its first mention, blank space over 3 cm outside chapter and section ends with the figure that did not fit, a figure alone on a page, a float inside a paragraph, a caption on a different page from its float, a float far from its first mention, a table running over without "续表", a keywords line indented or apart from its abstract, fallback fonts) with contact sheets.
 
-## Install
-
-### With the skills CLI (recommended)
-
-```bash
-npx skills add Shubin-Wei/academic-report-skill -g     # user level, available in every project
-npx skills add Shubin-Wei/academic-report-skill        # current project only
-```
-
-Pick agents with `-a`, for example `-a claude-code -a codex`. Update with `npx skills update`, remove with `npx skills remove academic-report`.
-
-### With the agent's own installer
-
-- **Claude Code**:
-
-  ```
-  /plugin marketplace add Shubin-Wei/academic-report-skill
-  /plugin install academic-report@academic-report
-  ```
-
-- **Codex**:
-
-  ```
-  $skill-installer install https://github.com/Shubin-Wei/academic-report-skill/tree/main/skills/academic-report
-  ```
-
-### By hand
-
-Copy `skills/academic-report/` into:
-
-| Agent | All projects | Current project |
-|---|---|---|
-| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
-| Codex | `~/.agents/skills/` | `.agents/skills/` |
-| Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
-| Gemini CLI | `~/.gemini/skills/` | `.agents/skills/` |
-| Cursor | `~/.cursor/skills/` | `.agents/skills/` |
-| GitHub Copilot | `~/.copilot/skills/` | `.agents/skills/` |
-| OpenCode | `~/.config/opencode/skills/` | `.agents/skills/` |
-
-Start a new session after installing.
+</details>
 
 ### Requirements
 
@@ -74,7 +59,7 @@ pip install python-docx pymupdf matplotlib numpy pillow pypandoc_binary   # Pyth
 - LaTeX needs TeX Live or TinyTeX with XeLaTeX, ctex, gbt7714 and latexmk. SimSun/SimHei and Times New Roman are used when installed, otherwise Fandol and TeX Gyre Termes.
 - `verify_refs.py` needs network access to Crossref.
 
-## Use
+### Use
 
 Tell the agent what you need:
 
@@ -94,6 +79,145 @@ python $S/check_pdf.py report.docx --sheet        # render via LibreOffice, chec
 python $S/check_pdf.py main.pdf --pages 5-8       # LaTeX output; full-size PNGs of pages 5–8
 python $S/verify_refs.py report.md                # reference list against Crossref (.md, .txt, .bib)
 python $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # cut a figure at 300 dpi
+```
+
+## academic-ppt
+
+An agent skill for academic presentations: group meetings, conference talks, course presentations, thesis proposals and defences, in Chinese or English.
+
+![Example slides generated with academic-ppt](assets/academic-ppt/preview-en.png)
+
+*Sample slides from `examples/academic-ppt/example_build.py --lang en` (simulated data): flowchart + cleaned traverse, STIX formula + parameter schematic, direct-labeled threshold comparison, and multi-panel log-log scaling with paired bootstrap CI.*
+
+### What changes when the skill is on
+
+- **It asks what the talk is for.** Occasion, length, speaker and the finding you most want remembered come from you, with a recommended answer for each question; nothing is filled in with placeholders. With your consent the settings that do not change (speaker line, template, colour, speaking rate, your corrections) go into `.agents/academic-profile.md`, shared with academic-report, so the next talk starts with fewer questions.
+- **The outline starts from one sentence.** The take-home message becomes the conclusion headline, the question gets its own slide, and the headlines read as one argument.
+- **Figures are the evidence.** Paper figures are cut at 300 dpi and annotated where the comparison is; data are never swapped to make a result look cleaner.
+- **The screen is written, the notes are spoken.** Slides use crisp academic phrases and scoped claims; the full rehearsal script sits in the notes, with nothing in it that the speaker could not say as their own.
+- **It checks before hand-off.** An audit script checks type sizes, overflow, citations, template look and giveaways, a renderer shows every page, and `evals/` tests the skill itself with real agent runs.
+
+<details>
+<summary><strong>Everything it handles</strong></summary>
+
+- **One message, one judgement per slide**: the outline starts from the sentence the audience should take home and the question it answers; the question gets its own slide, and the conclusion slide answers it point by point, ends with what it means or what comes next, and keeps the key figure on screen during questions.
+- **Rhythmic, written-academic headlines**: data, location, method and raw-comparison slides use crisp academic noun phrases, while key findings and section closers use scoped written assertions—avoiding formulaic sentence headlines on every page and keeping colloquial/spoken phrasing in the speaker notes rather than on screen.
+- **Structure before formatting**: you confirm the topic, the outline and the first draft; confirmed structure is revisited only when it changes. Group meetings get a light process, defences the full one.
+- **The researcher's judgement**: before starting, the skill asks what you most want the audience to remember, what surprised you, and where you expect to be challenged; the script tells the choices and surprises, not only the results.
+- **Reading published figures**: show matched detail crops with a locator, check axes and timing before comparing profiles, and distinguish observations from interpretations. See the [figure guide](skills/academic-ppt/references/paper-figures.md).
+- **Figures as evidence**: figures from papers are cut at 300 dpi and annotated with accurate boxes, rings, leaders and labels; no AI-generated images.
+- **Sources and citations**: every statement on screen and in the script is traced to a quoted sentence in its source; author–year citations on the slide, "Modified from …" for changed figures, a reference list in GB/T 7714—2015 or APA 7, and an automatic check that citations and the reference list match.
+- **No giveaways**: nothing on screen or in the script shows at a glance that the speaker did not write it: no chat residue ("based on the materials you provided", "here is the revised"), unfilled placeholders ("University of X", "[insert figure]"), timing or production labels in the notes, or the speaker's own work called "this study"; every reference, term and experience in the script is one the speaker can answer for.
+- **Rehearse from a script, speak from cues**: a full script in the notes of each slide for rehearsal and timing, and a cue sheet (time, headline, opening line per slide) to speak from.
+- **No AI-template look**: layout follows the content; no big-number tiles, accent-bar cards, icons and emoji, gradients and glow, mood pictures or fake charts; no repeating similar takeaway strips, corner badges or copy-pasted text columns in the exact same position across slides; no "Label: one long sentence" bullet rows or buzzwords; varied density and one focus per slide.
+- **Building blocks for research talks**: side-by-side figure comparisons (titled directly by condition/period rather than journal-style `(a)(b)` letters), flowcharts with the data and parameters of each step, spotlight and partial-dim slides, question slides, section dividers for long talks, three-line tables with a highlighted row, formulas in a LaTeX-like STIX font. A compact accent top banner with section names frames a white evidence canvas (a banner-free layout is available, and institution templates are respected).
+- **Checks**: an audit script for font sizes, word counts, overflow, overlap, stretched images, missing notes, headlines, citations, bold lines competing with the headline, the AI look and giveaways; a render script for contact sheets, full-size pages and font fallback.
+
+</details>
+
+### Requirements
+
+The scripts need Python 3.9+:
+
+```bash
+pip install python-pptx Pillow PyMuPDF matplotlib numpy
+```
+
+Render checks also need LibreOffice and poppler-utils (`pdftoppm`, `pdffonts`, `pdftotext`), or PowerPoint with pywin32 on Windows. Chinese talks need Microsoft YaHei (or Source Han Sans) installed, otherwise line breaks in the render differ from PowerPoint. Some agent sandboxes forbid Unix sockets and LibreOffice then fails to start; run the render command in a normal terminal.
+
+### Use
+
+Tell the agent what you need; it calls the skill from its description:
+
+- "Make slides for a 15-minute conference talk on my paper"
+- "Prepare a group-meeting update on these results"
+- "Review and improve this deck: talk.pptx"
+
+You can also call it by name: `/academic-ppt` in Claude Code, `$academic-ppt` in Codex.
+
+The skill asks first whenever key details are uncertain (occasion, length, presenter info, scope, template, or output filename), confirms the outline in chat, and outputs **only the `.pptx` file** (with full speaker notes embedded inside; intermediate crops, build scripts and previews stay in a temporary directory and are cleaned up). Extra files such as `讲稿.md`, `提示词.md` or source-check tables are exported only when you ask for them. The skill's own documents are in Chinese; agents read them fine, and the slides and script follow the language of your talk.
+
+The scripts also work on their own:
+
+```bash
+S=skills/academic-ppt/scripts
+python $S/audit_deck.py talk.pptx              # audit
+python $S/render_preview.py talk.pptx           # contact sheet; --full for every page
+python $S/export_notes.py talk.pptx --check     # estimate duration without writing markdown files
+python $S/export_notes.py talk.pptx --cues      # export the script and the cue sheet, estimate the duration; --stamp adds times
+python $S/pdf_tools.py pages paper.pdf 3 6      # browse a paper's figures
+python $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png
+python examples/academic-ppt/example_build.py demo --lang en # a complete example talk on simulated data (default Chinese)
+python $S/inspect_template.py school.pptx       # layouts and decorations of a school template
+```
+
+### Customise
+
+- Colours and language: `ppt_helpers.configure(accent="1C3D5A", accent2="C55A11", lang="en")`.
+- Institution template: `ppt_helpers.new_presentation("template.pptx")` keeps the template's masters and removes its sample slides.
+- Audit thresholds: see the list of checks at the top of `audit_deck.py`; allowed fonts with `--fonts`.
+
+## Install
+
+### With the skills CLI (recommended)
+
+The [skills](https://github.com/vercel-labs/skills) CLI detects which agents you have and installs into each one's folder. It needs Node.js.
+
+```bash
+npx skills add Shubin-Wei/academic-skills -g                         # both skills, every project
+npx skills add Shubin-Wei/academic-skills -g --skill academic-ppt    # one skill only
+npx skills add Shubin-Wei/academic-skills                            # current project only
+```
+
+Pick agents with `-a`, for example `-a claude-code -a codex`. Update with `npx skills update`, remove with `npx skills remove academic-ppt`.
+
+### With the agent's own installer
+
+- **Claude Code**: add the marketplace once, then install either skill or both:
+
+  ```
+  /plugin marketplace add Shubin-Wei/academic-skills
+  /plugin install academic-report@academic-skills
+  /plugin install academic-ppt@academic-skills
+  ```
+
+  On Claude Code 2.1.275 or later one step also works: `/plugin install academic-ppt --marketplace Shubin-Wei/academic-skills`.
+- **Codex**: type
+
+  ```
+  $skill-installer install https://github.com/Shubin-Wei/academic-skills/tree/main/skills/academic-report
+  $skill-installer install https://github.com/Shubin-Wei/academic-skills/tree/main/skills/academic-ppt
+  ```
+
+### By hand
+
+Download this repository and copy `skills/academic-report/`, `skills/academic-ppt/` or both into:
+
+| Agent | All projects | Current project |
+|---|---|---|
+| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
+| Codex | `~/.agents/skills/` | `.agents/skills/` |
+| Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
+| Gemini CLI | `~/.gemini/skills/` | `.agents/skills/` |
+| Cursor | `~/.cursor/skills/` | `.agents/skills/` |
+| GitHub Copilot | `~/.copilot/skills/` | `.agents/skills/` |
+| OpenCode | `~/.config/opencode/skills/` | `.agents/skills/` |
+
+**Claude.ai and Claude Desktop**: zip a skill folder (the folder itself at the top of the zip) and upload it as a skill in Settings. The questions, structure and writing rules work there as in a terminal agent; the render checks need LibreOffice (and TeX for LaTeX reports), which the web sandbox may not have.
+
+Start a new session after installing so that the skills are loaded.
+
+## Remembering your settings
+
+Both skills read `.agents/academic-profile.md` in your project when it exists: your name and institution, the writing rules and template you follow, the citation style, the speaker line and slide template, and corrections you gave earlier. They then ask only what is new. The file is created only when you agree, after the first set of questions, and is the one file besides the deliverables that the skills write into your folder.
+
+## Evaluating the skills
+
+`tests/` checks the scripts (`python -m pytest tests`). `evals/` checks the skills themselves with real agent runs: for each skill, 20 requests test whether the description fires and stays quiet on near misses, and task scenarios check what an agent with the skill does, for example that the first reply only asks, that a review leaves the file untouched, and that a finished file passes the audit. They call `claude -p` and use your model quota; see [evals/README.md](evals/README.md).
+
+```bash
+python evals/run_evals.py academic-report triggers --runs 3
+python evals/run_evals.py academic-ppt tasks --baseline <older commit>
 ```
 
 ## Layout
@@ -116,10 +240,28 @@ skills/academic-report/
   assets/
     docx/                  starter report.toml and report.md
     latex/zh/              main.tex (chapters), article.tex (no chapters), reportstyle.sty, chapters/, refs.bib
-examples/                  one report (simulated data, real references): docx/ and latex/ in Chinese, docx-en/ in English as
-                           a course report and a journal manuscript; scripts/ draws the figures and these previews
-tests/                     python -m pytest tests
-.claude-plugin/            Claude Code plugin manifest
+skills/academic-ppt/
+  SKILL.md                    process, confirmation points, rules
+  agents/openai.yaml          display name and default prompt for Codex
+  references/
+    design-and-figures.md     slide anatomy, headlines, type sizes, colour, layouts, banned styles, figures, field patterns
+    paper-figures.md          matched details, profile comparisons and visual checks
+    script-and-citations.md   speaker notes, timing, Q&A prep, on-slide citations and reference list
+    templates.md              outline, source check, notes, Q&A, confirmation questions, review prompts, literature brief
+  scripts/
+    ppt_helpers.py            python-pptx helpers
+    talk_skeleton.py          starting point of a build script
+    recipes.py                concise helper patterns cookbook
+    inspect_template.py       layouts, decorations and prompt text of a school template
+    audit_deck.py             audit
+    render_preview.py         rendering and font check
+    export_notes.py           script and cue-sheet export, timing (--stamp saves a timed rehearsal copy)
+    pdf_tools.py              paper browsing and figure cutting
+examples/academic-report/   example report (simulated data, real references): docx/, latex/, docx-en/, scripts/
+examples/academic-ppt/      example_build.py: a complete example talk on simulated data
+evals/                      behaviour evals per skill and run_evals.py
+tests/                      python -m pytest tests
+.claude-plugin/             marketplace listing both skills as plugins
 ```
 
 ## Acknowledgements
@@ -135,6 +277,15 @@ The skill draws on these open-source projects, adapted from experience with real
 [laocao521/zh-course-paper-skill](https://github.com/laocao521/zh-course-paper-skill) (Chinese course-paper skill, cover toggle),
 [CCandle/CarlosTexArt](https://github.com/CCandle/CarlosTexArt) (light ctexart report template, PDF cover),
 and the lab report, homework, thesis and journal templates in the [Overleaf gallery](https://www.overleaf.com/latex/templates) (document skeletons and journal submission options).
+
+Layout evidence: Alley, M., & Neeley, K. A. (2005). Rethinking the design of presentation slides: A case for sentence headlines and visual evidence. Technical Communication, 52(4), 417–426. Alley, M., Schreiber, M., Ramsdell, K., & Muffo, J. (2006). How the design of headlines in presentation slides affects audience retention. Technical Communication, 53(2), 225–234. Garner, J. K., & Alley, M. (2013). How the design of presentation slides affects audience comprehension: A case for the assertion–evidence approach. International Journal of Engineering Education, 29(6), 1564–1579. Naegle, K. M. (2021). Ten simple rules for effective presentation slides. PLoS Computational Biology, 17(12), e1009554.
+
+The skill also draws on these open-source skills, adapted from experience with real academic talks:
+[anthropics/skills (pptx)](https://github.com/anthropics/skills),
+[Gabberflast/academic-pptx-skill](https://github.com/Gabberflast/academic-pptx-skill),
+[ForgerWise/academic-paper-slides](https://github.com/ForgerWise/academic-paper-slides),
+[pic-wang/academic-pptx-skill](https://github.com/pic-wang/academic-pptx-skill),
+[PHY041/claude-skill-academic-ppt](https://github.com/PHY041/claude-skill-academic-ppt).
 
 ## License
 

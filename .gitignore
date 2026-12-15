@@ -19,3 +19,7 @@ venv/
 .DS_Store
 Thumbs.db
 .ruff_cache/
+*$py.class
+example_talk*/
+refs_from_user/
+/*.pptx

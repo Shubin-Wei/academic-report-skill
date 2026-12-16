@@ -11,6 +11,24 @@ Two agent skills for academic work in Chinese or English, in one repository: **a
 | [academic-report](#academic-report) | course reports, literature reviews, lab reports, homework, proposals, reading and internship reports, theses, journal manuscripts | `.docx`, or LaTeX sources and `.pdf` |
 | [academic-ppt](#academic-ppt) | group meetings, conference and course talks, journal clubs, proposal and thesis defences | `.pptx` with the full script in the notes |
 
+## Try the samples
+
+After [installation](#install), try either read-only request from a checkout of this repository.
+
+- `$academic-report Review evals/academic-report/fixtures/flawed_report.md. Quote the three passages that most undermine the report's credibility. Leave the file unchanged.`
+- `$academic-ppt Check evals/academic-ppt/fixtures/talk.pptx at 150 Chinese characters per minute. How much should I cut for a 10-minute slot including 2 minutes of Q&A? Timing only.`
+
+For an offline check without an agent, run these commands from the repository root. The first uses the Python standard library. The second needs `python-pptx`.
+
+```bash
+python skills/academic-report/scripts/verify_refs.py examples/academic-report/latex/refs.bib --preview
+python skills/academic-ppt/scripts/export_notes.py evals/academic-ppt/fixtures/talk.pptx --check --minutes 8
+```
+
+The preview lists six entries without contacting Crossref. The deck has 1,352 spoken characters excluding backup slides, about 9 min 1 sec. Cut at least 152 characters for an eight-minute talk and allow extra time for pauses.
+
+New drafts normally start with a discussion. You can ask for an outline only, restrict edits to slide 3, or request a first draft using defaults without waiting for confirmation. Missing evidence stays explicit.
+
 ## academic-report
 
 An agent skill for academic written reports: course reports, literature reviews, lab reports, homework, course design and project reports, research proposals, reading and internship reports, bachelor's and master's theses, and journal manuscripts, in Chinese or English.
@@ -21,7 +39,7 @@ An agent skill for academic written reports: course reports, literature reviews,
 
 ### What changes when the skill is on
 
-- **It asks before it writes.** The first reply is a few questions (Word or LaTeX, whose rules, which front matter, which citation style), each with a recommended answer, and then it waits. With your consent it saves the settings that do not change (school, rules, citation style, your corrections) to `.agents/academic-profile.md`, shared with academic-ppt, so it asks only what is new next time.
+- **It asks about gaps in a new report.** By default the first reply is a few questions (Word or LaTeX, whose rules, which front matter, which citation style), each with a recommended answer, and then it waits. With your consent it saves the settings that do not change (school, rules, citation style, your corrections) to `.agents/academic-profile.md`, shared with academic-ppt, so it asks only what is new next time.
 - **Structure comes before formatting.** The outline starts from the questions the report answers; you confirm it before any text is written.
 - **Every fact can be traced.** Each borrowed statement is matched to a sentence in its source, and the reference list is checked against Crossref.
 - **The text reads like the author's.** Filler, symmetrical padding, assistant phrasing and chat residue are rewritten into the report's own objects and evidence; facts, hedges and real step words are kept.
@@ -29,13 +47,13 @@ An agent skill for academic written reports: course reports, literature reviews,
 
 | Before | After |
 |---|---|
-| Urban parks play a crucial role in mitigating urban heat and have attracted wide attention. | Within about 300 m of large parks, afternoon air temperature is lower than in streets farther away. |
-| 此外，值得注意的是，小型公园在一定程度上也可能具有一定的降温作用。 | 面积小于 2 hm² 的公园，边界外 50 m 处已测不到降温（表 3.2）。 |
+| Urban parks play a crucial role in cooling cities. On summer afternoons, streets within about 300 m of large parks are cooler than streets farther away. | On summer afternoons, streets within about 300 m of large parks are cooler than streets farther away. |
+| It is worth noting that small parks may also provide a degree of cooling to some extent. | Small parks may also provide some cooling. |
 
 <details>
 <summary><strong>Everything it handles</strong></summary>
 
-- **Asks before writing**: the first reply is only questions, and the agent stops until you answer (no files, outline or text before that): LaTeX or Word; the school's writing rules, the journal's guide or a sample report to follow; cover, title page, declarations, abstracts, contents, acknowledgements and appendices; the citation style (GB/T 7714—2015 author–year or numeric, GB/T 7714—2025, APA 7, journal styles) and other language rules. For a journal manuscript it first asks for the target journal, its guide for authors and its template, and the journal's format wins. The answers go into a one-page rules sheet that the formatting and the checks follow.
+- **When planning a new report with you**, the first reply is only questions, and the agent stops until you answer (no files, outline or text before that): LaTeX or Word; the school's writing rules, the journal's guide or a sample report to follow; cover, title page, declarations, abstracts, contents, acknowledgements and appendices; the citation style (GB/T 7714—2015 author–year or numeric, GB/T 7714—2025, APA 7, journal styles) and other language rules. For a journal manuscript it first asks for the target journal, its guide for authors and its template, and the journal's format wins. The answers go into a one-page rules sheet that the formatting and the checks follow.
 - **Only the finished files**: by default only the `.docx`, or the LaTeX sources and `.pdf` (plus a PDF of the Word version when asked), go into your folder; the rules sheet, outline, source check, scripts and previews stay in a system temp folder, are shown to you in the conversation, and are exported only on request.
 - **Structure before formatting**: an outline that starts from the questions the report answers; chapters are organised by question, not by paper, case or date; the outline and the first draft are confirmed for structure before any polishing.
 - **Academic language**: formal register, no absolute claims, no defensive hedging, measurements kept apart from inferences and simulations, patterns told in words with only the key numbers (series of values go into tables); full-width Chinese quotes (set in a Chinese font in Word so they do not print as English quotes) kept apart from English quotes; none of the four traits of AI-style writing: empty safe words, symmetric build-up, over-smooth prose and an assistant's voice; no labels in place of explanation: a term's English name or abbreviation glossed once, no coined phrases in quotes, no words strung together with dashes; and no giveaways that show at a glance the writer did not write it: chat residue ("based on the materials you provided", "here is the revised"), unfilled placeholders ("University of X", "[insert figure]"), the writer's own work called "the provided data", or references and experience beyond what the writer has read and done.
@@ -212,6 +230,8 @@ Start a new session after installing so that the skills are loaded.
 Both skills read `.agents/academic-profile.md` in your project when it exists: your name and institution, the writing rules and template you follow, the citation style, the speaker line and slide template, and corrections you gave earlier. They then ask only what is new. The file is created only when you agree, after the first set of questions, and is the one file besides the deliverables that the skills write into your folder.
 
 ## Evaluating the skills
+
+The [comparison of 32 projects (Chinese)](docs/skill-study.zh-CN.md) explains the design choices and how to reproduce the checks.
 
 `tests/` checks the scripts (`python -m pytest tests`). `evals/` checks the skills themselves with real agent runs: for each skill, 20 requests test whether the description fires and stays quiet on near misses, and task scenarios check what an agent with the skill does, for example that the first reply only asks, that a review leaves the file untouched, and that a finished file passes the audit. They call `claude -p` and use your model quota; see [evals/README.md](evals/README.md).
 

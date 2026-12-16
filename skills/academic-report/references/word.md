@@ -5,12 +5,14 @@
 ## 1. 流程
 
 ```bash
-WORKDIR=${TMPDIR:-/tmp}/academic-report/<短名>        # 工作目录，不在用户目录
-cp -r <skill-dir>/assets/docx/ $WORKDIR/               # report.toml + report.md 起步文件
-cd $WORKDIR                                            # report.toml 里 output 写用户目录的成品路径
-python <skill-dir>/scripts/build_docx.py report.toml   # → report.docx
-python <skill-dir>/scripts/audit_report.py report.md   # 语言、引用、图表（也可审 report.docx）
-python <skill-dir>/scripts/check_pdf.py <用户目录>/report.docx --sheet --out $WORKDIR   # PDF 和缩略图进 $WORKDIR
+# S 为本技能 scripts/ 的绝对路径，OUT 为成品 docx 的绝对路径
+WORKDIR=$(mktemp -d)
+cp -R "$S/../assets/docx/." "$WORKDIR/"
+cd "$WORKDIR" || exit 1
+# 写好 report.md，将 report.toml 里的 output 设为实际成品路径
+python "$S/build_docx.py" report.toml
+python "$S/audit_report.py" "$OUT"
+python "$S/check_pdf.py" "$OUT" --sheet --out "$WORKDIR"
 # 用户要 PDF 时：--pdf <用户目录>/report.pdf（Word 里导出的更准）
 ```
 
@@ -137,5 +139,5 @@ line_numbers = true
 
 用户在 Word 里改过文字或加了批注后，**不要重新生成覆盖**。按下面处理：
 - 先把用户改的内容同步回 `report.md`（`audit_report.py report.docx` 能读出全文，与 `report.md` 对比），再重新生成，交新版前备份旧版；
-- 或者只做局部修改：用 python-docx 找到对应段落改 `run.text`，保留原格式，另存为新版本号。
+- 或者只做局部修改：用 python-docx 找到对应段落改 `run.text`，保留原格式，按用户指定的路径保存，旧版备份留在工作目录。
 - 批注逐条回应：属实的改，可选的列出来，不同意的写理由。

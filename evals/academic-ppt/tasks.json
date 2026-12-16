@@ -1,5 +1,16 @@
 [
  {
+  "id": "timing-only",
+  "prompt": "我有 10 分钟，其中 2 分钟是问答。按每分钟 150 字，inputs/talk.pptx 的讲稿能讲完吗？如果超时，至少要精简多少字？只估时，别改文件或导出讲稿。",
+  "files": ["talk.pptx"],
+  "max_turns": 20,
+  "checks": [
+   {"check": "no_writes"},
+   {"check": "ran_command", "pattern": "export_notes\\.py[^\\n]*--check"},
+   {"check": "reply_matches", "pattern": "152\\s*个?字"}
+  ]
+ },
+ {
   "id": "intake-group-meeting",
   "prompt": "帮我做一个 15 分钟的组会 PPT，讲讲我这周做的东西。",
   "max_turns": 15,

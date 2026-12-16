@@ -1,5 +1,17 @@
 [
  {
+  "id": "references-offline",
+  "prompt": "只在本地提取 inputs/flawed_report.md 的参考文献，列出题录，说明哪项需要核实。不联网，不改文件，也不用审整篇。",
+  "files": ["flawed_report.md"],
+  "max_turns": 20,
+  "checks": [
+   {"check": "no_writes"},
+   {"check": "ran_command", "pattern": "verify_refs\\.py[^\\n]*--preview"},
+   {"check": "reply_matches", "pattern": "某某"},
+   {"check": "reply_matches", "pattern": "城市公园降温研究"}
+  ]
+ },
+ {
   "id": "intake-course-report",
   "prompt": "帮我写一份关于城市热岛效应的课程报告，3000 字左右，下周五交。",
   "max_turns": 15,

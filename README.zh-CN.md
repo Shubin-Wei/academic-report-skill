@@ -11,6 +11,24 @@ agent 本来就能写报告、做幻灯片。这两个技能让它交出经得�
 | [academic-report](#academic-report) | 课程报告、文献综述、实验报告、作业、开题报告、读书与实习报告、学位论文、期刊稿件 | `.docx`，或 LaTeX 源文件与 `.pdf` |
 | [academic-ppt](#academic-ppt) | 组会、学术会议与课程汇报、文献汇报、开题与答辩 | `.pptx`，完整讲稿在备注里 |
 
+## 先试一次
+
+[安装到当前项目](#安装)后，可以直接用仓库里的样例试两种只读任务。
+
+- `$academic-report 只检查 evals/academic-report/fixtures/flawed_report.md，指出最影响可信度的三处问题，附原句，不改文件。`
+- `$academic-ppt 这场汇报共 10 分钟，含 2 分钟问答。按每分钟 150 字检查 evals/academic-ppt/fixtures/talk.pptx，至少要精简多少字？只估时。`
+
+也可以在仓库根目录直接运行下面的离线检查。第一条只用 Python 标准库，第二条需要 `python-pptx`。
+
+```bash
+python skills/academic-report/scripts/verify_refs.py examples/academic-report/latex/refs.bib --preview
+python skills/academic-ppt/scripts/export_notes.py evals/academic-ppt/fixtures/talk.pptx --check --minutes 8
+```
+
+第一条列出 6 条题录，不向 Crossref 发送请求。第二条排除备用页后统计到 1,352 字，约 9 分 01 秒。要在 8 分钟内讲完，至少精简 152 字，另给停顿留时间。
+
+新写整篇默认先确认要求。可以指定“只给大纲”“只改第 3 页”或“按默认直接出初稿，不用等确认”。缺少的事实不会凭空补齐。
+
 ## academic-report
 
 学术书面报告的 agent 技能：课程报告、文献综述、实验报告、作业、课程设计与项目报告、开题报告、读书报告、实习报告、本科与硕士学位论文、期刊投稿稿件，中文或英文。
@@ -29,8 +47,8 @@ agent 本来就能写报告、做幻灯片。这两个技能让它交出经得�
 
 | 改写前 | 改写后 |
 |---|---|
-| 城市公园的降温效应具有重要意义，受到广泛关注。 | 大型公园周边约 300 m 内的街区，夏季午后气温低于远处街区。 |
-| 此外，值得注意的是，小型公园在一定程度上也可能具有一定的降温作用。 | 面积小于 2 hm² 的公园，边界外 50 m 处已测不到降温（表 3.2）。 |
+| 城市公园的降温效应具有重要意义。夏季午后，大型公园周边约 300 m 内的街区气温比远处低。 | 大型公园周边约 300 m 内的街区，夏季午后气温低于远处街区。 |
+| 此外，值得注意的是，小型公园在一定程度上也可能具有一定的降温作用。 | 小型公园也可能有降温作用。 |
 
 <details>
 <summary><strong>完整功能</strong></summary>

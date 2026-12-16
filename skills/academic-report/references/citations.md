@@ -93,7 +93,11 @@ Oke, T.R., 1982. The energetic basis of the urban heat island. Q. J. R. Meteorol
 
 ## 5. 题录核实流程
 
-1. 文献表写好后运行 `python <skill-dir>/scripts/verify_refs.py report.md`（也读 .txt、.bib），逐条对 Crossref：OK 的直接用；`CHECK` 的按提示核对年份、第一著者、题名；无 DOI 的给出候选 DOI，核对后补上。
-2. Crossref 查不到的（多为中文期刊、学位论文、会议摘要）到期刊官网或知网核对，作者顺序以 PDF 首页为准。
-3. 仍核不上的列进 `说明.md` 请用户确认，不猜。
-4. 正文中每条引用在 `出处核对.md` 有原句和页码（`templates.md` §3）。
+1. 先用 `python <skill-dir>/scripts/verify_refs.py report.md --preview` 离线检查提取的条数和边界。Markdown 用独立的“参考文献”或“References”标题，无编号条目间留空行。也可传常见的 `.bib` 或每行一条的 `.txt`。复杂 BibTeX 宏、多个文献表或 Word 文献表可先抽成纯题录。没有提取到条目、条数不符或混入正文时先修正输入。
+2. 公开题录去掉 `--preview` 查询 Crossref。有 DOI 时按 DOI 查询，无 DOI 时查询条目前 300 个字符。仅核对格式、要求离线或包含未公开内容时不要发送。逐条读状态，不能用命令退出成功代替核实。
+   - `OK` 表示 DOI 返回的题名、年份和第一作者姓氏通过近似比对。仍需看原文能否支持具体表述。
+   - `CHECK` 需核对差异。无 DOI 的 `MATCH?` 和 `UNSURE` 只是候选，确认后才补 DOI。
+   - `ERROR` 和 `NOT FOUND` 记为未核实，区分网络错误与无记录。
+3. Crossref 查不到的（多为中文期刊、学位论文、会议摘要）到期刊官网或知网核对，作者顺序以 PDF 首页为准。
+4. 仍核不上的列进 `说明.md` 请用户确认，不猜。
+5. 正文中每条引用在 `出处核对.md` 有原句和页码（`templates.md` §3）。

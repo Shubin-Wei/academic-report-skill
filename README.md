@@ -11,6 +11,24 @@ Two agent skills for academic work in Chinese or English, in one repository: **a
 | [academic-report](#academic-report) | course reports, literature reviews, lab reports, homework, proposals, reading and internship reports, theses, journal manuscripts | `.docx`, or LaTeX sources and `.pdf` |
 | [academic-ppt](#academic-ppt) | group meetings, conference and course talks, journal clubs, proposal and thesis defences | `.pptx` with the full script in the notes |
 
+## Try the samples
+
+After [installation](#install), try either read-only request from a checkout of this repository.
+
+- `$academic-report Review evals/academic-report/fixtures/flawed_report.md. Quote the three passages that most undermine the report's credibility. Leave the file unchanged.`
+- `$academic-ppt Check evals/academic-ppt/fixtures/talk.pptx at 150 Chinese characters per minute. How much should I cut for a 10-minute slot including 2 minutes of Q&A? Timing only.`
+
+For an offline check without an agent, run these commands from the repository root. The first uses the Python standard library. The second needs `python-pptx`.
+
+```bash
+python skills/academic-report/scripts/verify_refs.py examples/academic-report/latex/refs.bib --preview
+python skills/academic-ppt/scripts/export_notes.py evals/academic-ppt/fixtures/talk.pptx --check --minutes 8
+```
+
+The preview lists six entries without contacting Crossref. The deck has 1,352 spoken characters excluding backup slides, about 9 min 1 sec. Cut at least 152 characters for an eight-minute talk and allow extra time for pauses.
+
+New drafts normally start with a discussion. You can ask for an outline only, restrict edits to slide 3, or request a first draft using defaults without waiting for confirmation. Missing evidence stays explicit.
+
 ## academic-report
 
 An agent skill for academic written reports: course reports, literature reviews, lab reports, homework, course design and project reports, research proposals, reading and internship reports, bachelor's and master's theses, and journal manuscripts, in Chinese or English.
@@ -29,8 +47,8 @@ An agent skill for academic written reports: course reports, literature reviews,
 
 | Before | After |
 |---|---|
-| Urban parks play a crucial role in mitigating urban heat and have attracted wide attention. | Within about 300 m of large parks, afternoon air temperature is lower than in streets farther away. |
-| 此外，值得注意的是，小型公园在一定程度上也可能具有一定的降温作用。 | 面积小于 2 hm² 的公园，边界外 50 m 处已测不到降温（表 3.2）。 |
+| Urban parks play a crucial role in cooling cities. On summer afternoons, streets within about 300 m of large parks are cooler than streets farther away. | On summer afternoons, streets within about 300 m of large parks are cooler than streets farther away. |
+| It is worth noting that small parks may also provide a degree of cooling to some extent. | Small parks may also provide some cooling. |
 
 <details>
 <summary><strong>Everything it handles</strong></summary>

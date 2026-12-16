@@ -25,6 +25,7 @@ description: 用户要做、改、检查或美化学术汇报幻灯片（PPT、.
 | “用学校模板” | `inspect_template.py`，读 `templates.md` 与 `design-and-figures.md` §1 |
 | “帮我看看/美化这份 PPT” | 下文“分支：检查或美化已有 PPT” |
 | “写讲稿”“要上台提示词” | `script-and-citations.md` 一；按需 `export_notes.py --cues` |
+| “讲得完吗”“要删多少字” | `export_notes.py --check --minutes <主讲分钟>`（不含答疑），只读不写文件（`script-and-citations.md` 一.4） |
 | “论文里这张多分图怎么放” | `paper-figures.md` |
 
 ## 按需阅读与脚本
@@ -82,7 +83,7 @@ description: 用户要做、改、检查或美化学术汇报幻灯片（PPT、.
 ### 5. 自检（必做）
 1. `python <skill-dir>/scripts/audit_deck.py <out.pptx>`：修到 **0 FAIL**。能明确修复的 WARN（文字偏多、封面留空、跨页指向、图注过长、假人名、日期区间、图文空沟与底白、跨页同位重复内容）交稿前修完，只保留确有科研理由的（如细长定位条带、同坐标连续对照）并在交稿时说明。审计只查格式和文字，论证与图要靠后面几步。
 2. `python <skill-dir>/scripts/render_preview.py <out.pptx> --out "$WORKDIR/preview"`（先总览再 `--full`）：查标注压字、图片遮字、孤字换行与回退字体。LibreOffice 在沙箱里起不来时，请用户在普通终端运行渲染再把图交回目检。
-3. `python <skill-dir>/scripts/export_notes.py <out.pptx> --check`：核对每页字数与总时长（不落盘）。
+3. `python <skill-dir>/scripts/export_notes.py <out.pptx> --check --minutes <主讲分钟>`：核对每页字数、总时长与超时（不落盘；主讲时长未知就省略 `--minutes`）。
 4. 逐页过“配图自查表”（`design-and-figures.md` §7）：制图不清时改图或换图；数据本身重叠、效应弱或分歧大时保留原结果，改标题和讲稿。
 5. **换一双眼睛 + 科研复核**（`templates.md` §7）：一个只看渲染图挑版式与焦点，另一个对照图注、方法和讲稿查过度推断；没有子 agent 就自己缩图 1/4 按同样问题复核。
 审计只查得到字号、位置和字面；标题串能否连成论证、图是否真的支持这页的论断、讲稿是否超出证据、讲者能否答得上讲稿里的每个术语，只能靠第 4、5 步人看。

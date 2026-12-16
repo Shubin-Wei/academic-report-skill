@@ -370,5 +370,45 @@ class LayoutAndNotesTests(unittest.TestCase):
         self.assertNotIn("反复出现同位同构内容块", result_ok)
 
 
+def test_timing_ignores_hidden_and_backup_language(tmp_path):
+    from pptx import Presentation
+    prs = Presentation()
+    for note in ("science " * 130, "备用页" + "字" * 200, "字" * 200):
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        slide.notes_slide.notes_text_frame.text = note
+    slide._element.set("show", "false")
+    path = tmp_path / "mixed.pptx"
+    prs.save(path)
+    before = path.read_bytes()
+    timing = run("export_notes.py", path, "--check")
+    assert "正文 130 词" in timing and "1:00" in timing
+    assert "正文 910 字" in run("export_notes.py", path, "--check", "--cpm", "180")
+    over = run("export_notes.py", path, "--check", "--minutes", "0.5")
+    assert "超时 0:30" in over and "65 词" in over
+    assert "余量 1:00" in run("export_notes.py", path, "--check", "--minutes", "2")
+    assert path.read_bytes() == before and list(tmp_path.iterdir()) == [path]
+
+
+def test_timing_does_not_claim_fit_with_missing_notes(tmp_path):
+    from pptx import Presentation
+    prs = Presentation()
+    prs.slides.add_slide(prs.slide_layouts[6])
+    path = tmp_path / "missing.pptx"
+    prs.save(path)
+    result = run("export_notes.py", path, "--check", "--minutes", "10")
+    assert "缺失" in result and "余量" not in result
+    for args in [("--minutes", "nan"), ("--cpm", "0"), ("--wpm", "-1"), ("--check", "--stamp")]:
+        p = subprocess.run([sys.executable, str(SCRIPTS / "export_notes.py"), str(path), *args],
+                           capture_output=True)
+        assert p.returncode == 2
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_course_talk_with_two_minutes_for_questions():
+    deck = SCRIPTS.parents[2] / "evals/academic-ppt/fixtures/talk.pptx"
+    timing = run("export_notes.py", deck, "--check", "--minutes", "8", "--cpm", "150")
+    assert "1352 字" in timing and "9:01" in timing and "超时 1:01" in timing and "152 字" in timing
+
+
 if __name__ == "__main__":
     unittest.main()

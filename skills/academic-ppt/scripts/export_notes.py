@@ -4,6 +4,7 @@
 The notes are the full rehearsal script. After rehearsing, speak from the cue sheet (--cues), not the script.
 
     python export_notes.py talk.pptx --check          # print timing table only; do not write any files
+    python export_notes.py talk.pptx --check --minutes 10  # compare spoken notes with a time limit
     python export_notes.py talk.pptx                  # writes 讲稿.md next to the deck and prints the timing table
     python export_notes.py talk.pptx --cpm 180        # the speaker's measured pace (characters per minute)
     python export_notes.py talk.pptx --stamp          # write a rehearsal copy talk_timed.pptx with "[≤ m:ss]" in each note
@@ -16,6 +17,7 @@ Counted: CJK characters, digits and Latin letters (punctuation and spaces are no
 Hidden slides and notes starting with "备用" / "Backup" count as backup pages and are left out of the duration.
 """
 import argparse
+import math
 import re
 import sys
 from pathlib import Path
@@ -90,39 +92,57 @@ def opening(body):
 
 
 def mmss(seconds):
+    seconds = round(seconds)
     return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
+
+
+def positive(value):
+    number = float(value)
+    if not math.isfinite(number) or number <= 0:
+        raise argparse.ArgumentTypeError("expected a finite positive number")
+    return number
+
+
+def read_notes(slide):
+    frame = slide.notes_slide.notes_text_frame if slide.has_notes_slide else None
+    body = STAMP_RE.sub("", frame.text if frame is not None else "")
+    hidden = slide._element.get("show") in ("0", "false")
+    return body, hidden or bool(BACKUP_RE.match(body))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("pptx")
     ap.add_argument("--out", help="output markdown (default: 讲稿.md next to the deck)")
-    ap.add_argument("--cpm", type=float, default=150, help="characters per minute (default 150)")
-    ap.add_argument("--wpm", type=float, help="words per minute for English notes (default 130, detected automatically)")
+    pace = ap.add_mutually_exclusive_group()
+    pace.add_argument("--cpm", type=positive, help="force character counting at this pace (default 150)")
+    pace.add_argument("--wpm", type=positive, help="force word counting at this pace (English default 130)")
+    ap.add_argument("--minutes", type=positive, help="spoken time budget in minutes, excluding Q&A")
     ap.add_argument("--cues", action="store_true", help="also write 提示词.md, the cue sheet to speak from")
     ap.add_argument("--check", action="store_true",
                     help="only print word counts and estimated duration; do not write markdown files")
     ap.add_argument("--stamp", action="store_true",
                     help='save a rehearsal copy (<name>_timed.pptx) with "[≤ m:ss]" at the start of each spoken note')
     a = ap.parse_args()
+    if a.check and a.stamp:
+        ap.error("--check is read-only and cannot be used with --stamp")
 
     deck = Path(a.pptx)
     prs = Presentation(deck)
-    all_notes = " ".join(s.notes_slide.notes_text_frame.text for s in prs.slides if s.has_notes_slide)
-    if not a.wpm and len(re.findall(r"[一-鿿]", all_notes)) < 0.5 * len(re.findall(r"[A-Za-z]+", all_notes)):
+    notes = [read_notes(s) for s in prs.slides]
+    spoken = " ".join(body for body, backup in notes if not backup)
+    if not (a.cpm or a.wpm) and len(CJK_RE.findall(spoken)) < 0.5 * len(re.findall(r"[A-Za-z]+", spoken)):
         a.wpm = 130
-    rate = a.wpm or a.cpm
+    rate = a.wpm or a.cpm or 150
     sw_in = (prs.slide_width or int(13.333 * EMU_IN)) / EMU_IN
     rows, elapsed, total_units = [], 0.0, 0
     for k, s in enumerate(prs.slides, 1):
-        text = s.notes_slide.notes_text_frame.text if s.has_notes_slide else ""
-        body = STAMP_RE.sub("", text)
-        backup = s._element.get("show") == "0" or bool(BACKUP_RE.match(body))
+        body, backup = notes[k - 1]
         units = spoken_units(body, a.wpm)
         start = elapsed
         if not backup:
-            elapsed += units / rate * 60
             total_units += units
+            elapsed = total_units / rate * 60
             if a.stamp and body.strip():
                 s.notes_slide.notes_text_frame.text = f"[≤ {mmss(start)}] {body}"
         rows.append((k, units, None if backup else start, body, headline(s, sw_in)))
@@ -158,6 +178,15 @@ def main():
     short = [k for k, units, start, _, _ in rows if start is not None and units < 10]
     if short:
         print(f"讲稿很短或缺失的页：{short}")
+    if a.minutes:
+        missing = [k for k, units, start, _, _ in rows if start is not None and not units]
+        excess = total_units - math.floor(a.minutes * rate)
+        if excess > 0:
+            print(f"超时 {mmss(math.ceil(elapsed - a.minutes * 60))}，至少需精简 {excess} {unit}。")
+        elif not total_units or missing:
+            print("主讲页讲稿缺失，无法判断是否满足限时。")
+        else:
+            print(f"预计余量 {mmss(max(0, a.minutes * 60 - elapsed))}（未计停顿和现场演示）。")
     if out is not None:
         print(f"已写出 {out}")
     return 0

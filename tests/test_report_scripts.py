@@ -535,3 +535,57 @@ def test_example_latex_style_matches_template():
     a = ROOT / "skills" / "academic-report" / "assets" / "latex" / "zh" / "reportstyle.sty"
     b = ROOT / "examples" / "academic-report" / "latex" / "reportstyle.sty"
     assert a.read_text(encoding="utf-8") == b.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- verify_refs
+def test_preview_references_without_network(tmp_path):
+    src = ROOT / "evals/academic-report/fixtures/flawed_report.md"
+    result = run("verify_refs.py", src, "--preview")
+    assert result.returncode == 0 and "某某" in result.stdout and "引言" not in result.stdout
+    assert "1 entry" in result.stdout and result.stdout.count("[1]") == 1
+    for path in ("docx/report.md", "docx-en/report.md", "latex/refs.bib"):
+        result = run("verify_refs.py", ROOT / "examples/academic-report" / path, "--preview")
+        assert result.returncode == 0 and "6 entries" in result.stdout, result.stdout
+        assert "10.1002/qj.49710845502" in result.stdout
+    empty = tmp_path / "empty.md"
+    empty.write_text("# References to previous work\nPrivate notes\n", encoding="utf-8")
+    result = run("verify_refs.py", empty, "--preview")
+    assert result.returncode != 0 and "0/0 OK" not in result.stdout
+
+
+def test_bibtex_last_field_and_nested_braces(tmp_path):
+    import verify_refs as refs
+    bib = tmp_path / "papers.bib"
+    bib.write_text('@article{x,author="Lee, A",title={Effect in {New York}},year=2024,doi={10.1234/example}}')
+    entry, = refs.entries(bib)
+    assert "2024" in entry and "10.1234/example" in entry
+    assert refs.norm(refs.title_of(entry)) == "effectinnewyork"
+    example = ROOT / "examples/academic-report/latex/refs.bib"
+    assert all(refs.DOI.search(e) for e in refs.entries(example))
+
+
+def test_reference_boundaries_and_doi(tmp_path, monkeypatch):
+    import verify_refs as refs
+    md = tmp_path / "draft.md"
+    md.write_text("## References {-}\n[1] Lee A. A paper[J]. Journal, 2021. DOI: 10.1234/a(b).\n"
+                  "[2] Wang B. Another paper[J].\nJournal, 2022.\n###附录\nPrivate notes\n")
+    entries = refs.entries(md)
+    assert len(entries) == 2 and entries[1].endswith("Journal, 2022.")
+    seen = []
+    monkeypatch.setattr(refs, "get", lambda url: seen.append(url) or {
+        "author": [{"family": "Lee"}], "issued": {"date-parts": [[2021]]}, "title": ["A paper"]})
+    assert refs.check(entries[0])[0] == "OK"
+    assert seen == [refs.API + "/10.1234/a%28b%29"]
+    # A coauthor and a year in the DOI must not validate the wrong citation.
+    status, _ = refs.check("Wu B, Lee A. A paper[J]. Journal, 2019. DOI: 10.1234/2021.")
+    assert "first author" in status and "year" in status
+    assert "first author" in refs.check(entries[0].replace("Lee", "Leeman"))[0]
+
+
+def test_reference_candidates_are_not_confirmed(monkeypatch):
+    import verify_refs as refs
+    record = {"author": [{"family": "Lee"}], "issued": {"date-parts": [[2021]]}, "title": ["A paper"]}
+    monkeypatch.setattr(refs, "get", lambda url: {"items": [record]})
+    assert refs.check("Lee A, 2021. A paper[J]. Journal.")[0].startswith("MATCH?")
+    monkeypatch.setattr(refs, "get", lambda url: {"title": ["A paper"]})
+    assert refs.check("Lee A, 2021. A paper[J]. Journal. DOI: 10.1234/a.")[0].startswith("CHECK")

@@ -1,15 +1,94 @@
 # academic-skills
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-24292f.svg?style=flat-square)](LICENSE)
+[![Agent Skills](https://img.shields.io/badge/Standard-Agent_Skills-24292f.svg?style=flat-square)](https://agentskills.io/)
+[![Agent Plugins](https://img.shields.io/badge/Standard-Agent_Plugins-24292f.svg?style=flat-square)](https://agent-plugins.org/)
+[![skills.sh](https://skills.sh/b/Shubin-Wei/academic-skills)](https://skills.sh/Shubin-Wei/academic-skills)
+[![CI](https://github.com/Shubin-Wei/academic-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/Shubin-Wei/academic-skills/actions/workflows/ci.yml)
+
 English | [简体中文](README.zh-CN.md)
 
 Your agent can already produce a report or a deck. These skills make it produce one that survives the reader who grades it: your school's or journal's rules, sources that can be checked, figures that carry the evidence, and text that reads like you wrote it.
 
-Two agent skills for academic work in Chinese or English, in one repository: **academic-report** writes and checks course reports, theses and journal manuscripts as Word or LaTeX; **academic-ppt** builds research talks as PowerPoint with a rehearsal script in the notes. Both follow the open [Agent Skills](https://agentskills.io) format and work with Claude Code, Codex, Antigravity, Gemini CLI, Cursor, GitHub Copilot, OpenCode and other agents that read `SKILL.md`.
+Two agent skills for academic work in Chinese or English, in one repository: **academic-report** writes and checks course reports, theses and journal manuscripts as Word or LaTeX; **academic-ppt** builds research talks as PowerPoint with a rehearsal script in the notes. Both follow the open [Agent Skills](https://agentskills.io) and [Agent Plugins](https://agent-plugins.org/) formats (~520 passive frontmatter tokens total) and work with Claude Code, Codex, Antigravity, Gemini CLI, Cursor, GitHub Copilot, OpenCode and other agents that read `SKILL.md`.
 
 | Skill | Use it for | You get |
 |---|---|---|
 | [academic-report](#academic-report) | course reports, literature reviews, lab reports, homework, proposals, reading and internship reports, theses, journal manuscripts | `.docx`, or LaTeX sources and `.pdf` |
 | [academic-ppt](#academic-ppt) | group meetings, conference and course talks, journal clubs, proposal and thesis defences | `.pptx` with the full script in the notes |
+
+## Quick Install
+
+```bash
+# Universal installer (auto-detects Claude Code, Codex, Antigravity, Cursor, Gemini CLI, etc.)
+npx skills add Shubin-Wei/academic-skills -g
+
+# Or install a single skill / current project only
+npx skills add Shubin-Wei/academic-skills -g --skill academic-ppt
+npx skills add Shubin-Wei/academic-skills
+
+# Or via GitHub CLI (v2.90+)
+gh skill install Shubin-Wei/academic-skills
+```
+
+<details>
+<summary><strong>Native plugin &amp; manual installs (Claude Code, Codex, Antigravity, Gemini CLI, Cursor, Claude Web)</strong></summary>
+
+- **Claude Code**:
+  ```
+  /plugin marketplace add Shubin-Wei/academic-skills
+  /plugin install academic-report@academic-skills
+  /plugin install academic-ppt@academic-skills
+  ```
+  On Claude Code 2.1.275+: `/plugin install academic-ppt --marketplace Shubin-Wei/academic-skills`.
+- **OpenAI Codex CLI** (native plugin via `.codex-plugin/plugin.json` & `.agents/plugins/marketplace.json`):
+  ```bash
+  codex plugin marketplace add Shubin-Wei/academic-skills
+  codex plugin add academic-skills@academic-skills
+  ```
+  Or per-skill via `$skill-installer install https://github.com/Shubin-Wei/academic-skills/tree/main/skills/academic-report`.
+- **Antigravity CLI**:
+  ```bash
+  agy plugin install https://github.com/Shubin-Wei/academic-skills.git
+  ```
+- **Gemini CLI**:
+  ```bash
+  gemini skills install https://github.com/Shubin-Wei/academic-skills.git --path skills
+  ```
+- **Cursor / Agent Plugins clients** (uses root `plugin.json`): symlink or clone into `~/.cursor/plugins/local/academic-skills`, or run `npx skills add Shubin-Wei/academic-skills -a cursor`.
+- **Claude.ai and Claude Desktop**: zip one skill folder (the folder itself at the top of the zip) and upload it in Settings. The questions, structure and writing rules work there as in a terminal agent; render checks need LibreOffice (and TeX for LaTeX reports).
+- **Manual copy** — copy `skills/academic-report/`, `skills/academic-ppt/` or both into:
+
+  | Agent | All projects | Current project |
+  |---|---|---|
+  | Claude Code | `~/.claude/skills/` | `.claude/skills/` |
+  | Codex | `~/.agents/skills/` | `.agents/skills/` |
+  | Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
+  | Gemini CLI | `~/.gemini/skills/` | `.agents/skills/` |
+  | Cursor | `~/.cursor/skills/` | `.agents/skills/` |
+  | GitHub Copilot | `~/.copilot/skills/` | `.agents/skills/` |
+  | OpenCode | `~/.config/opencode/skills/` | `.agents/skills/` |
+
+Start a new session after installing so the skills are loaded. Run `python3 skills/academic-report/scripts/doctor.py` or `python3 skills/academic-ppt/scripts/doctor.py` anytime to verify Python packages, render tools and fonts.
+
+</details>
+
+### What a session looks like
+
+```text
+You:   Write my 3,000-word course report on urban park cooling in Word; papers are in papers/.
+Agent: Before writing, 3 quick choices (recommended first):
+       1. Formatting rules: (a) Your school's guide/sample (recommended)  (b) Default GB/T 7714
+       2. Front matter: Cover + Chinese abstract + References (recommended), or add TOC / English abstract?
+       3. Citations: Author–year (recommended) or superscript numeric?
+       [stops and waits — no files written yet]
+You:   Use school_rules.pdf, default front matter, author–year. Save settings for next time.
+Agent: [reads school_rules.pdf & papers/, saves .agents/academic-profile.md, proposes question-led outline]
+You:   Outline looks good — draft it.
+Agent: [writes in temp $WORKDIR → builds report.docx → runs audit_report.py (0 FAIL)
+        → runs check_pdf.py page-by-page → verifies refs via Crossref → dual-pass review
+        → delivers only report.docx in your folder + concise hand-in summary]
+```
 
 ## academic-report
 
@@ -73,12 +152,13 @@ The scripts work on their own:
 
 ```bash
 S=skills/academic-report/scripts
-python $S/build_docx.py report.toml               # report.md + report.toml → report.docx
-python $S/audit_report.py report.md               # wording, number density, citations, figure/table mentions (.md, .docx, .tex)
-python $S/check_pdf.py report.docx --sheet        # render via LibreOffice, check pages, contact sheets (to a temp folder; --out)
-python $S/check_pdf.py main.pdf --pages 5-8       # LaTeX output; full-size PNGs of pages 5–8
-python $S/verify_refs.py report.md                # reference list against Crossref (.md, .txt, .bib)
-python $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # cut a figure at 300 dpi
+python3 $S/doctor.py                               # check Python, packages, pandoc/LibreOffice/LaTeX and fonts (--json)
+python3 $S/build_docx.py report.toml               # report.md + report.toml → report.docx
+python3 $S/audit_report.py report.md               # wording, number density, citations, figure/table mentions (.md, .docx, .tex; --json)
+python3 $S/check_pdf.py report.docx --sheet        # render via LibreOffice, check pages, contact sheets (to a temp folder; --out)
+python3 $S/check_pdf.py main.pdf --pages 5-8       # LaTeX output; full-size PNGs of pages 5–8
+python3 $S/verify_refs.py report.md                # reference list against Crossref (.md, .txt, .bib)
+python3 $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # cut a figure at 300 dpi
 ```
 
 ## academic-ppt
@@ -141,14 +221,15 @@ The scripts also work on their own:
 
 ```bash
 S=skills/academic-ppt/scripts
-python $S/audit_deck.py talk.pptx              # audit
-python $S/render_preview.py talk.pptx           # contact sheet; --full for every page
-python $S/export_notes.py talk.pptx --check     # estimate duration without writing markdown files
-python $S/export_notes.py talk.pptx --cues      # export the script and the cue sheet, estimate the duration; --stamp adds times
-python $S/pdf_tools.py pages paper.pdf 3 6      # browse a paper's figures
-python $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png
-python examples/academic-ppt/example_build.py demo --lang en # a complete example talk on simulated data (default Chinese)
-python $S/inspect_template.py school.pptx       # layouts and decorations of a school template
+python3 $S/doctor.py                               # check Python, packages, LibreOffice/poppler and fonts (--json)
+python3 $S/audit_deck.py talk.pptx                 # audit (--json for structured output)
+python3 $S/render_preview.py talk.pptx             # contact sheet; --full for every page
+python3 $S/export_notes.py talk.pptx --check       # estimate duration without writing markdown files
+python3 $S/export_notes.py talk.pptx --cues        # export the script and the cue sheet, estimate the duration; --stamp adds times
+python3 $S/pdf_tools.py pages paper.pdf 3 6        # browse a paper's figures
+python3 $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png
+python3 examples/academic-ppt/example_build.py demo --lang en # a complete example talk on simulated data (default Chinese)
+python3 $S/inspect_template.py school.pptx         # layouts and decorations of a school template
 ```
 
 ### Customise
@@ -157,67 +238,19 @@ python $S/inspect_template.py school.pptx       # layouts and decorations of a s
 - Institution template: `ppt_helpers.new_presentation("template.pptx")` keeps the template's masters and removes its sample slides.
 - Audit thresholds: see the list of checks at the top of `audit_deck.py`; allowed fonts with `--fonts`.
 
-## Install
+## Remembering your settings and terminology
 
-### With the skills CLI (recommended)
+Both skills read `.agents/academic-profile.md` in your project when it exists: your name and institution, the writing rules and template you follow, the citation style, the speaker line and slide template, a **shared terminology glossary** (so term translations and symbols stay consistent across reports and talks), and corrections you gave earlier. They then ask only what is new. The file is created only when you agree, after the first set of questions, and is the one file besides the deliverables that the skills write into your folder.
 
-The [skills](https://github.com/vercel-labs/skills) CLI detects which agents you have and installs into each one's folder. It needs Node.js.
+## Evaluating and validating the skills
 
-```bash
-npx skills add Shubin-Wei/academic-skills -g                         # both skills, every project
-npx skills add Shubin-Wei/academic-skills -g --skill academic-ppt    # one skill only
-npx skills add Shubin-Wei/academic-skills                            # current project only
-```
-
-Pick agents with `-a`, for example `-a claude-code -a codex`. Update with `npx skills update`, remove with `npx skills remove academic-ppt`.
-
-### With the agent's own installer
-
-- **Claude Code**: add the marketplace once, then install either skill or both:
-
-  ```
-  /plugin marketplace add Shubin-Wei/academic-skills
-  /plugin install academic-report@academic-skills
-  /plugin install academic-ppt@academic-skills
-  ```
-
-  On Claude Code 2.1.275 or later one step also works: `/plugin install academic-ppt --marketplace Shubin-Wei/academic-skills`.
-- **Codex**: type
-
-  ```
-  $skill-installer install https://github.com/Shubin-Wei/academic-skills/tree/main/skills/academic-report
-  $skill-installer install https://github.com/Shubin-Wei/academic-skills/tree/main/skills/academic-ppt
-  ```
-
-### By hand
-
-Download this repository and copy `skills/academic-report/`, `skills/academic-ppt/` or both into:
-
-| Agent | All projects | Current project |
-|---|---|---|
-| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
-| Codex | `~/.agents/skills/` | `.agents/skills/` |
-| Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
-| Gemini CLI | `~/.gemini/skills/` | `.agents/skills/` |
-| Cursor | `~/.cursor/skills/` | `.agents/skills/` |
-| GitHub Copilot | `~/.copilot/skills/` | `.agents/skills/` |
-| OpenCode | `~/.config/opencode/skills/` | `.agents/skills/` |
-
-**Claude.ai and Claude Desktop**: zip a skill folder (the folder itself at the top of the zip) and upload it as a skill in Settings. The questions, structure and writing rules work there as in a terminal agent; the render checks need LibreOffice (and TeX for LaTeX reports), which the web sandbox may not have.
-
-Start a new session after installing so that the skills are loaded.
-
-## Remembering your settings
-
-Both skills read `.agents/academic-profile.md` in your project when it exists: your name and institution, the writing rules and template you follow, the citation style, the speaker line and slide template, and corrections you gave earlier. They then ask only what is new. The file is created only when you agree, after the first set of questions, and is the one file besides the deliverables that the skills write into your folder.
-
-## Evaluating the skills
-
-`tests/` checks the scripts (`python -m pytest tests`). `evals/` checks the skills themselves with real agent runs: for each skill, 20 requests test whether the description fires and stays quiet on near misses, and task scenarios check what an agent with the skill does, for example that the first reply only asks, that a review leaves the file untouched, and that a finished file passes the audit. They call `claude -p` and use your model quota; see [evals/README.md](evals/README.md).
+`scripts/validate_skills.py` checks Agent Skills frontmatter, passive token footprint, local file references, and manifest version parity (run automatically in GitHub Actions CI alongside `python -m pytest tests`). `evals/` checks the skills themselves with real agent runs: for each skill, 20 requests test whether the description fires and stays quiet on near misses, and task scenarios check what an agent with the skill does, for example that the first reply only asks, that a review leaves the file untouched, and that a finished file passes the audit. They call `claude -p` and use your model quota; see [evals/README.md](evals/README.md).
 
 ```bash
-python evals/run_evals.py academic-report triggers --runs 3
-python evals/run_evals.py academic-ppt tasks --baseline <older commit>
+python3 scripts/validate_skills.py
+python3 -m pytest tests
+python3 evals/run_evals.py academic-report triggers --runs 3
+python3 evals/run_evals.py academic-ppt tasks --baseline <older commit>
 ```
 
 ## Layout
@@ -235,8 +268,8 @@ skills/academic-report/
     word.md                report.md syntax, report.toml fields, school templates
     latex.md               LaTeX template options, bibliography, floats
     templates.md           rules sheet, outline, source check, notes, review prompts, hand-in checklist
-  scripts/                 build_docx.py (+ report_md.py, docx_ooxml.py), audit_report.py (+ audit_read.py, audit_language.py), check_pdf.py
-                           (+ lo_export.py), verify_refs.py, pdf_tools.py
+  scripts/                 doctor.py, build_docx.py (+ report_md.py, docx_ooxml.py), audit_report.py (+ audit_read.py, audit_language.py),
+                           check_pdf.py (+ lo_export.py), verify_refs.py, pdf_tools.py
   assets/
     docx/                  starter report.toml and report.md
     latex/zh/              main.tex (chapters), article.tex (no chapters), reportstyle.sty, chapters/, refs.bib
@@ -249,6 +282,7 @@ skills/academic-ppt/
     script-and-citations.md   speaker notes, timing, Q&A prep, on-slide citations and reference list
     templates.md              outline, source check, notes, Q&A, confirmation questions, review prompts, literature brief
   scripts/
+    doctor.py                 environment and font diagnostics
     ppt_helpers.py            python-pptx helpers
     talk_skeleton.py          starting point of a build script
     recipes.py                concise helper patterns cookbook
@@ -257,11 +291,15 @@ skills/academic-ppt/
     render_preview.py         rendering and font check
     export_notes.py           script and cue-sheet export, timing (--stamp saves a timed rehearsal copy)
     pdf_tools.py              paper browsing and figure cutting
+scripts/validate_skills.py  Agent Skills frontmatter, link, context-bill and manifest validator
 examples/academic-report/   example report (simulated data, real references): docx/, latex/, docx-en/, scripts/
 examples/academic-ppt/      example_build.py: a complete example talk on simulated data
 evals/                      behaviour evals per skill and run_evals.py
 tests/                      python -m pytest tests
-.claude-plugin/             marketplace listing both skills as plugins
+plugin.json                 open Agent Plugins 1.0.0 manifest
+.claude-plugin/             Claude Code marketplace listing both skills as plugins
+.codex-plugin/              Codex CLI native plugin manifest (+ .agents/plugins/marketplace.json)
+.github/workflows/ci.yml    CI running skill validation and pytest
 ```
 
 ## Acknowledgements

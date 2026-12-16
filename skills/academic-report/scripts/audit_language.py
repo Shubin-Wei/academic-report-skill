@@ -27,8 +27,9 @@ ZH_AI = [
                   r"深入探讨|全面提升|有效(?:提升|提高|改善|解决)|一定程度上|多方面|多维度|综合考虑|广泛关注|"
                   r"随着[^。]{1,20}的(?:不断|快速|飞速)?发展|进行(?:了)?(?:分析|研究|讨论|计算|处理|对比|比较|统计)"),
     ("对称递进", r"不是[^。；]{1,30}而是|与其说[^。]{1,30}不如说|不仅[^。]{1,30}(?:而且|更|还)|一方面[^。]*另一方面|"
+                r"并非(?:要)?(?:否定|意味着)[^。；]{1,30}而是|"
                 r"从[^。，]{1,12}到[^。，]{1,12}再到|首先[^。]*。[^。]*其次"),
-    ("过度顺滑", r"值得注意的是|值得一提的是|需要指出的是|与此同时|——"),
+    ("过度顺滑", r"值得注意的是|值得一提的是|需要指出的是|与此同时|这正是[^。]{1,24}(?:关键|意义|价值)所在|——"),
     ("助手腔", r"本(?:节|章|文)将(?:从|围绕|分|首先)|下面(?:将|我们)|接下来|让我们|我们来看|"
               r"综上所述|总而言之|总的来说|由此可见|"
               r"不难看出|可以看出|希望本文|希望能为|相信|您|请注意|取得了(?:良好|显著|较好)的?(?:效果|成果)|系统(?:、|地)?全面地?"),
@@ -77,7 +78,8 @@ EN_AI = [
     ("symmetric build-up", r"\bnot only\b[^.]{1,60}\bbut also\b|\bon the one hand\b|"
                            r"\bfrom [^.,]{1,25} to [^.,]{1,25},? and "
                            r"(?:even|ultimately|finally)\b|\bfirst(?:ly)?,[^.]*\. [^.]*\bsecond(?:ly)?,"),
-    ("over-smooth", r"\bit is worth noting\b|\bit should be noted\b|\bnotably,|\bimportantly,"),
+    ("over-smooth", r"\bit is worth noting\b|\bit should be noted\b|\bnotably,|\bimportantly,|"
+                    r"\bthis matters because\b|\blet that sink in\b|\bat its core\b"),
     ("assistant voice", r"\bin this section,? we will\b|\blet us\b|\bin summary\b|\bin conclusion\b|\boverall,|"
                         r"\bwe hope\b|\bthis highlights\b|\bit is important to note\b|\bas we can see\b"),
 ]

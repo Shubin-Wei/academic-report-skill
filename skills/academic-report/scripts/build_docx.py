@@ -27,7 +27,13 @@ import re
 import shutil
 import sys
 import tempfile
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11 fallback
+    try:
+        import tomli as tomllib
+    except ModuleNotFoundError:
+        sys.exit("build_docx.py requires Python 3.11+ (stdlib tomllib) or `pip install tomli`.")
 from pathlib import Path
 
 from docx import Document

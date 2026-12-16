@@ -1,19 +1,98 @@
 # academic-skills
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-24292f.svg?style=flat-square)](LICENSE)
+[![Agent Skills](https://img.shields.io/badge/Standard-Agent_Skills-24292f.svg?style=flat-square)](https://agentskills.io/)
+[![Agent Plugins](https://img.shields.io/badge/Standard-Agent_Plugins-24292f.svg?style=flat-square)](https://agent-plugins.org/)
+[![skills.sh](https://skills.sh/b/Shubin-Wei/academic-skills)](https://skills.sh/Shubin-Wei/academic-skills)
+[![CI](https://github.com/Shubin-Wei/academic-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/Shubin-Wei/academic-skills/actions/workflows/ci.yml)
+
 [English](README.md) | 简体中文
 
 agent 本来就能写报告、做幻灯片。这两个技能让它交出经得起老师、答辩委员和审稿人检查的成品：照你的学校或期刊规范，出处能核实，图承担证据，读起来像你自己写的。
 
-一个仓库里的两个学术 agent 技能，中文英文都能用：**academic-report** 写和检查课程报告、学位论文、期刊稿件，交 Word 或 LaTeX；**academic-ppt** 做学术汇报 PPT，讲稿写在每页备注里。两者都采用开放的 [Agent Skills](https://agentskills.io) 格式，Claude Code、Codex、Antigravity、Gemini CLI、Cursor、GitHub Copilot、OpenCode 等读取 `SKILL.md` 的 agent 都能用。
+一个仓库里的两个学术 agent 技能，中文英文都能用：**academic-report** 写和检查课程报告、学位论文、期刊稿件，交 Word 或 LaTeX；**academic-ppt** 做学术汇报 PPT，讲稿写在每页备注里。两者都采用开放的 [Agent Skills](https://agentskills.io) 与 [Agent Plugins](https://agent-plugins.org/) 标准（常驻 frontmatter 合计约 520 tokens），Claude Code、Codex、Antigravity、Gemini CLI、Cursor、GitHub Copilot、OpenCode 等读取 `SKILL.md` 的 agent 都能用。
 
 | 技能 | 用于 | 交付 |
 |---|---|---|
 | [academic-report](#academic-report) | 课程报告、文献综述、实验报告、作业、开题报告、读书与实习报告、学位论文、期刊稿件 | `.docx`，或 LaTeX 源文件与 `.pdf` |
 | [academic-ppt](#academic-ppt) | 组会、学术会议与课程汇报、文献汇报、开题与答辩 | `.pptx`，完整讲稿在备注里 |
 
+## 快速安装
+
+```bash
+# 通用安装（自动识别 Claude Code、Codex、Antigravity、Cursor、Gemini CLI 等）
+npx skills add Shubin-Wei/academic-skills -g
+
+# 只装一个技能 / 只装到当前项目
+npx skills add Shubin-Wei/academic-skills -g --skill academic-ppt
+npx skills add Shubin-Wei/academic-skills
+
+# 或用 GitHub CLI（v2.90+）
+gh skill install Shubin-Wei/academic-skills
+```
+
+<details>
+<summary><strong>各 agent 原生插件与手动安装（Claude Code、Codex、Antigravity、Gemini CLI、Cursor、Claude 网页版）</strong></summary>
+
+- **Claude Code**：
+  ```
+  /plugin marketplace add Shubin-Wei/academic-skills
+  /plugin install academic-report@academic-skills
+  /plugin install academic-ppt@academic-skills
+  ```
+  Claude Code 2.1.275+ 也可一步安装：`/plugin install academic-ppt --marketplace Shubin-Wei/academic-skills`。
+- **OpenAI Codex CLI**（通过 `.codex-plugin/plugin.json` 与 `.agents/plugins/marketplace.json` 原生安装）：
+  ```bash
+  codex plugin marketplace add Shubin-Wei/academic-skills
+  codex plugin add academic-skills@academic-skills
+  ```
+  或单个安装：`$skill-installer install https://github.com/Shubin-Wei/academic-skills/tree/main/skills/academic-report`。
+- **Antigravity CLI**：
+  ```bash
+  agy plugin install https://github.com/Shubin-Wei/academic-skills.git
+  ```
+- **Gemini CLI**：
+  ```bash
+  gemini skills install https://github.com/Shubin-Wei/academic-skills.git --path skills
+  ```
+- **Cursor / Agent Plugins 客户端**（基于根目录 `plugin.json`）：软链接或克隆到 `~/.cursor/plugins/local/academic-skills`，或运行 `npx skills add Shubin-Wei/academic-skills -a cursor`。
+- **Claude 网页版和桌面版**：把单个技能文件夹压缩成 zip（压缩包顶层就是该文件夹），在设置里作为技能上传。提问、结构和写作规则照常起作用；渲染检查需要 LibreOffice（LaTeX 还需 TeX）。
+- **手动复制** — 把 `skills/academic-report/`、`skills/academic-ppt/` 或两者复制到：
+
+  | agent | 所有项目都能用 | 只在当前项目用 |
+  |---|---|---|
+  | Claude Code | `~/.claude/skills/` | `.claude/skills/` |
+  | Codex | `~/.agents/skills/` | `.agents/skills/` |
+  | Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
+  | Gemini CLI | `~/.gemini/skills/` | `.agents/skills/` |
+  | Cursor | `~/.cursor/skills/` | `.agents/skills/` |
+  | GitHub Copilot | `~/.copilot/skills/` | `.agents/skills/` |
+  | OpenCode | `~/.config/opencode/skills/` | `.agents/skills/` |
+
+装好后新开一个会话即可加载。随时运行 `python3 skills/academic-report/scripts/doctor.py` 或 `python3 skills/academic-ppt/scripts/doctor.py` 一键检查 Python 依赖、渲染工具与字体。
+
+</details>
+
+### 一次完整对话长什么样
+
+```text
+你：   帮我用 Word 写一份 3000 字的城市公园降温效应课程报告，文献在 papers/ 里。
+Agent：动笔前先确认 3 件事（括号内为推荐）：
+       1. 写作规范：(a) 按你提供的学校规范/范例（推荐） (b) 按技能默认 GB/T 7714
+       2. 前置部分：封面 + 中文摘要 + 参考文献（推荐），还是另加目录/英文摘要？
+       3. 引用格式：著者—出版年制（推荐）还是上标顺序编码制？
+       [停下等待回答——此时不建目录、不写文件]
+你：   按 school_rules.pdf，默认前置部分，著者—出版年制；把不变的设置存下来。
+Agent：[读规范与文献 → 保存 .agents/academic-profile.md → 给出按问题组织的大纲请你确认]
+你：   大纲可以，开始写。
+Agent：[在临时 $WORKDIR 写作与构图 → 生成 report.docx → audit_report.py 修到 0 FAIL
+        → check_pdf.py 逐页检查 → Crossref 核实题录 → 换一双眼睛复核
+        → 目录里只交付 report.docx，对话里附简明交稿摘要]
+```
+
 ## 先试一次
 
-[安装到当前项目](#安装)后，可以直接用仓库里的样例试两种只读任务。
+[安装到当前项目](#快速安装)后，可以直接用仓库里的样例试两种只读任务。
 
 - `$academic-report 只检查 evals/academic-report/fixtures/flawed_report.md，指出最影响可信度的三处问题，附原句，不改文件。`
 - `$academic-ppt 这场汇报共 10 分钟，含 2 分钟问答。按每分钟 150 字检查 evals/academic-ppt/fixtures/talk.pptx，至少要精简多少字？只估时。`
@@ -21,8 +100,8 @@ agent 本来就能写报告、做幻灯片。这两个技能让它交出经得�
 也可以在仓库根目录直接运行下面的离线检查。第一条只用 Python 标准库，第二条需要 `python-pptx`。
 
 ```bash
-python skills/academic-report/scripts/verify_refs.py examples/academic-report/latex/refs.bib --preview
-python skills/academic-ppt/scripts/export_notes.py evals/academic-ppt/fixtures/talk.pptx --check --minutes 8
+python3 skills/academic-report/scripts/verify_refs.py examples/academic-report/latex/refs.bib --preview
+python3 skills/academic-ppt/scripts/export_notes.py evals/academic-ppt/fixtures/talk.pptx --check --minutes 8
 ```
 
 第一条列出 6 条题录，不向 Crossref 发送请求。第二条排除备用页后统计到 1,352 字，约 9 分 01 秒。要在 8 分钟内讲完，至少精简 152 字，另给停顿留时间。
@@ -91,12 +170,13 @@ pip install python-docx pymupdf matplotlib numpy pillow pypandoc_binary   # Pyth
 
 ```bash
 S=skills/academic-report/scripts
-python $S/build_docx.py report.toml               # report.md + report.toml → report.docx
-python $S/audit_report.py report.md               # 语体、数字堆砌、引用、图表提及（.md、.docx、.tex）
-python $S/check_pdf.py report.docx --sheet        # 经 LibreOffice 渲染，逐页检查，出缩略图（写进临时目录，--out 可改）
-python $S/check_pdf.py main.pdf --pages 5-8       # LaTeX 输出；第 5–8 页全尺寸图
-python $S/verify_refs.py report.md                # 文献表对 Crossref（.md、.txt、.bib）
-python $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # 300 dpi 截图
+python3 $S/doctor.py                               # 一键诊断 Python、依赖包、pandoc/LibreOffice/LaTeX 与字体（--json）
+python3 $S/build_docx.py report.toml               # report.md + report.toml → report.docx
+python3 $S/audit_report.py report.md               # 语体、数字堆砌、引用、图表提及（.md、.docx、.tex；--json）
+python3 $S/check_pdf.py report.docx --sheet        # 经 LibreOffice 渲染，逐页检查，出缩略图（写进临时目录，--out 可改）
+python3 $S/check_pdf.py main.pdf --pages 5-8       # LaTeX 输出；第 5–8 页全尺寸图
+python3 $S/verify_refs.py report.md                # 文献表对 Crossref（.md、.txt、.bib）
+python3 $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # 300 dpi 截图
 ```
 
 ## academic-ppt
@@ -160,14 +240,15 @@ pip install python-pptx Pillow PyMuPDF matplotlib numpy
 
 ```bash
 S=skills/academic-ppt/scripts
-python $S/audit_deck.py talk.pptx              # 审计
-python $S/render_preview.py talk.pptx           # 总览拼图；--full 出逐页大图
-python $S/export_notes.py talk.pptx --check     # 仅统计字数与估时，不生成任何额外文件
-python $S/export_notes.py talk.pptx --cues      # 按需导出讲稿和提示词、估算时长；--stamp 写入到点时间
-python $S/pdf_tools.py pages paper.pdf 3 6      # 翻看文献的图
-python $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png
-python examples/academic-ppt/example_build.py demo           # 生成一场完整的示例汇报（模拟数据）；加 --lang en 生成英文示例
-python $S/inspect_template.py school.pptx       # 查看学校模板的版式和装饰位置
+python3 $S/doctor.py                               # 一键诊断 Python、依赖包、渲染工具与字体（--json）
+python3 $S/audit_deck.py talk.pptx                 # 审计（--json 输出结构化结果）
+python3 $S/render_preview.py talk.pptx             # 总览拼图；--full 出逐页大图
+python3 $S/export_notes.py talk.pptx --check       # 仅统计字数与估时，不生成任何额外文件
+python3 $S/export_notes.py talk.pptx --cues        # 按需导出讲稿和提示词、估算时长；--stamp 写入到点时间
+python3 $S/pdf_tools.py pages paper.pdf 3 6        # 翻看文献的图
+python3 $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png
+python3 examples/academic-ppt/example_build.py demo           # 生成一场完整的示例汇报（模拟数据）；加 --lang en 生成英文示例
+python3 $S/inspect_template.py school.pptx         # 查看学校模板的版式和装饰位置
 ```
 
 ### 自定义
@@ -176,67 +257,19 @@ python $S/inspect_template.py school.pptx       # 查看学校模板的版式和
 - 学校或单位模板：`ppt_helpers.new_presentation("template.pptx")` 会保留模板的母版、删掉其中的示例页。
 - 审计阈值：见 `audit_deck.py` 开头的检查项说明；允许的字体用 `--fonts` 指定。
 
-## 安装
+## 记住你的设置与术语表
 
-### 用 skills 命令行（推荐）
+项目里有 `.agents/academic-profile.md` 时，两个技能都会先读它：你的姓名与单位、遵循的写作规范和模板、引用格式、汇报人写法和 PPT 模板、**共用术语表**（让报告和汇报里的专有名词译法与符号保持一致），以及你以前提过的修改意见，然后只问新的。这个文件在第一轮提问之后、你同意了才建，是技能在成品之外唯一会写进你目录的文件。
 
-[skills](https://github.com/vercel-labs/skills) 命令行会识别你装了哪些 agent，并装进各自的目录，需要 Node.js。
+## 校验与评测技能本身
 
-```bash
-npx skills add Shubin-Wei/academic-skills -g                         # 两个技能都装，所有项目可用
-npx skills add Shubin-Wei/academic-skills -g --skill academic-ppt    # 只装一个
-npx skills add Shubin-Wei/academic-skills                            # 只装到当前项目
-```
-
-用 `-a` 指定 agent，如 `-a claude-code -a codex`。更新 `npx skills update`，卸载 `npx skills remove academic-ppt`。
-
-### 用 agent 自带的安装方式
-
-- **Claude Code**：先添加插件市场，再装其中一个或两个：
-
-  ```
-  /plugin marketplace add Shubin-Wei/academic-skills
-  /plugin install academic-report@academic-skills
-  /plugin install academic-ppt@academic-skills
-  ```
-
-  Claude Code 2.1.275 及以后也可以一步装：`/plugin install academic-ppt --marketplace Shubin-Wei/academic-skills`。
-- **Codex**：输入
-
-  ```
-  $skill-installer install https://github.com/Shubin-Wei/academic-skills/tree/main/skills/academic-report
-  $skill-installer install https://github.com/Shubin-Wei/academic-skills/tree/main/skills/academic-ppt
-  ```
-
-### 手动安装
-
-下载本仓库，把 `skills/academic-report/`、`skills/academic-ppt/` 或两者复制到：
-
-| agent | 所有项目都能用 | 只在当前项目用 |
-|---|---|---|
-| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
-| Codex | `~/.agents/skills/` | `.agents/skills/` |
-| Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
-| Gemini CLI | `~/.gemini/skills/` | `.agents/skills/` |
-| Cursor | `~/.cursor/skills/` | `.agents/skills/` |
-| GitHub Copilot | `~/.copilot/skills/` | `.agents/skills/` |
-| OpenCode | `~/.config/opencode/skills/` | `.agents/skills/` |
-
-**Claude 网页版和桌面版**：把技能文件夹压缩成 zip（压缩包顶层就是这个文件夹），在设置里作为技能上传。提问、结构和写作规则照常起作用；渲染检查需要 LibreOffice（LaTeX 报告还需要 TeX），网页版的沙箱里不一定有。
-
-装好后新开一个会话，技能才会被加载。
-
-## 记住你的设置
-
-项目里有 `.agents/academic-profile.md` 时，两个技能都会先读它：你的姓名与单位、遵循的写作规范和模板、引用格式、汇报人写法和 PPT 模板，以及你以前提过的修改意见，然后只问新的。这个文件在第一轮提问之后、你同意了才建，是技能在成品之外唯一会写进你目录的文件。
-
-## 评测技能本身
-
-`tests/` 检查脚本（`python -m pytest tests`），`evals/` 用真实的 agent 运行检查技能本身：每个技能 20 条请求测 description 该不该触发（包括容易混淆的近邻请求），任务场景检查带技能的 agent 实际怎么做，例如第一次回复是否只提问、检查文件时是否没动文件、交出的文件能否通过审计。评测会调用 `claude -p`，消耗模型额度，用法见 [evals/README.md](evals/README.md)。
+`scripts/validate_skills.py` 检查 Agent Skills frontmatter、常驻 token 开销、本地文件引用以及多平台插件清单的版本一致性（GitHub Actions CI 每次推送都会连同 `python -m pytest tests` 一起自动运行）。`evals/` 用真实的 agent 运行检查技能本身：每个技能 20 条请求测 description 该不该触发（包括容易混淆的近邻请求），任务场景检查带技能的 agent 实际怎么做，例如第一次回复是否只提问、检查文件时是否没动文件、交出的文件能否通过审计。评测会调用 `claude -p`，消耗模型额度，用法见 [evals/README.md](evals/README.md)。
 
 ```bash
-python evals/run_evals.py academic-report triggers --runs 3
-python evals/run_evals.py academic-ppt tasks --baseline <旧版本的提交>
+python3 scripts/validate_skills.py
+python3 -m pytest tests
+python3 evals/run_evals.py academic-report triggers --runs 3
+python3 evals/run_evals.py academic-ppt tasks --baseline <旧版本的提交>
 ```
 
 ## 目录
@@ -247,7 +280,7 @@ skills/academic-report/
   agents/openai.yaml       Codex 显示名与默认提示
   references/              intake（问卷）、structure（结构）、language（语言）、citations（引用）、
                            figures-tables（图表公式）、word、latex、templates（文档模板与审阅提示词）
-  scripts/                 build_docx.py（+ report_md.py、docx_ooxml.py）、audit_report.py（+ audit_read.py、audit_language.py）、
+  scripts/                 doctor.py、build_docx.py（+ report_md.py、docx_ooxml.py）、audit_report.py（+ audit_read.py、audit_language.py）、
                            check_pdf.py（+ lo_export.py）、verify_refs.py、pdf_tools.py
   assets/
     docx/                  report.toml、report.md 起步文件
@@ -261,6 +294,7 @@ skills/academic-ppt/
     script-and-citations.md   讲稿写法、时长、答疑准备、页脚引用与参考文献表
     templates.md              大纲、出处核对、说明、答疑、确认点清单、盲审/科研复核提示词与文献检索模板
   scripts/
+    doctor.py                 依赖、渲染工具与字体诊断
     ppt_helpers.py            python-pptx 函数库
     talk_skeleton.py          生成脚本的起点
     recipes.py                各版式积木的简洁写法速查
@@ -269,11 +303,15 @@ skills/academic-ppt/
     render_preview.py         渲染与字体检查
     export_notes.py           讲稿与提示词导出、时长（--stamp 另存排练稿）
     pdf_tools.py              文献翻页与截图
+scripts/validate_skills.py  Agent Skills frontmatter、本地链接、token 开销与清单校验
 examples/academic-report/   示例报告（模拟数据、真实文献）：docx/、latex/、docx-en/、scripts/
 examples/academic-ppt/      example_build.py：模拟数据的完整示例汇报
 evals/                      两个技能的行为评测与 run_evals.py
 tests/                      python -m pytest tests
-.claude-plugin/             插件市场清单，两个技能各是一个插件
+plugin.json                 开放 Agent Plugins 1.0.0 清单
+.claude-plugin/             Claude Code 插件市场清单
+.codex-plugin/              Codex CLI 原生插件清单（+ .agents/plugins/marketplace.json）
+.github/workflows/ci.yml    自动运行技能校验与 pytest 的 CI
 ```
 
 ## 致谢

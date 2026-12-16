@@ -1,0 +1,22 @@
+{
+  "name": "academic-skills",
+  "interface": {
+    "displayName": "Academic Skills"
+  },
+  "plugins": [
+    {
+      "name": "academic-skills",
+      "version": "2.1.0",
+      "description": "Bilingual (Chinese/English) academic writing and presentation skills: academic-report and academic-ppt.",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Education"
+    }
+  ]
+}

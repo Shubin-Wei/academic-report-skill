@@ -1,0 +1,27 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "academic-skills",
+  "version": "2.1.0",
+  "description": "Bilingual (Chinese/English) academic writing and presentation skills for AI agents: course reports, theses, journal manuscripts (Word/LaTeX), and research talk decks (.pptx) with rehearsal notes, citation checks, and layout audits.",
+  "author": {
+    "name": "Shubin Wei",
+    "url": "https://github.com/Shubin-Wei"
+  },
+  "homepage": "https://github.com/Shubin-Wei/academic-skills",
+  "repository": "https://github.com/Shubin-Wei/academic-skills",
+  "license": "MIT",
+  "keywords": [
+    "academic",
+    "academic-writing",
+    "report",
+    "thesis",
+    "manuscript",
+    "presentation",
+    "pptx",
+    "docx",
+    "latex",
+    "gbt7714",
+    "citation",
+    "bilingual"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "academic-skills",
+  "version": "2.1.0",
+  "description": "Bilingual (Chinese/English) academic writing and presentation skills: written reports, theses, journal manuscripts (Word/LaTeX), and research talk decks (.pptx) with speaker notes and automated audits.",
+  "author": {
+    "name": "Shubin Wei",
+    "url": "https://github.com/Shubin-Wei"
+  },
+  "homepage": "https://github.com/Shubin-Wei/academic-skills",
+  "repository": "https://github.com/Shubin-Wei/academic-skills",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Academic Skills",
+    "shortDescription": "Bilingual academic reports (Word/LaTeX) and research talk decks (.pptx) with source tracing and automated audits.",
+    "longDescription": "Two agent skills for Chinese and English academic work: academic-report writes and audits course reports, theses, and journal manuscripts as Word or LaTeX; academic-ppt builds research talk decks (.pptx) with evidence-first figures, rehearsal scripts in speaker notes, and layout/citation audits.",
+    "developerName": "Shubin Wei",
+    "category": "Education",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "用 $academic-report 帮我写或检查一份学术书面报告",
+      "用 $academic-ppt 帮我制作或优化一份学术汇报 PPT"
+    ]
+  }
+}

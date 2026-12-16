@@ -47,6 +47,7 @@ numeric values per 1000 characters of text.
 Exit code 1 when there is a FAIL.
 """
 import argparse
+import json
 import re
 import sys
 from collections import Counter
@@ -63,10 +64,11 @@ NUM = re.compile(r"\d+(?:[.,]\d+)*(?:\s*(?:--|[–~～\-])\s*\d+(?:[.,]\d+)*)?")
 # ---------------------------------------------------------------- checks
 class Report:
     def __init__(self):
-        self.lines, self.fails = [], 0
+        self.lines, self.records, self.fails = [], [], 0
 
     def add(self, level, code, where, msg):
         self.fails += level == "FAIL"
+        self.records.append({"level": level, "code": code, "where": where, "message": msg})
         self.lines.append(f"[{level}] {code} {('「' + where[:16] + '」') if where else ''} {msg}")
 
 
@@ -299,6 +301,7 @@ def main():
     ap.add_argument("--max-numbers", type=int, default=5, help="numeric values allowed per paragraph")
     ap.add_argument("--inline-numeric", action="store_true",
                     help="the target journal prints numeric citations on the line, e.g. IEEE [1]")
+    ap.add_argument("--json", action="store_true", help="output findings as machine-readable JSON")
     a = ap.parse_args()
     path = Path(a.file).resolve()
     items = read(path)
@@ -314,13 +317,33 @@ def main():
     check_numbers(items, R, a.max_numbers)
     if path.suffix == ".tex":
         check_tex_log(path, R)
-    print("\n".join(R.lines))
     refs = sum(k in ("ref", "bibkey") for k, _, _ in items)
     nums = sum(len(numbers(t)) for k, t, _ in items if k == "p")
     size = han if lang == "zh" else words * 5
+    ab = abstract_stats(items, lang)
+    if a.json:
+        payload = {
+            "file": path.name,
+            "lang": lang,
+            "status": "fail" if R.fails else ("warn" if R.records else "pass"),
+            "fail_count": R.fails,
+            "warn_count": len(R.records) - R.fails,
+            "stats": {
+                "chinese_characters": han,
+                "english_words": words,
+                "references": refs,
+                "numeric_values_per_1000": round(nums * 1000 / size, 1) if size else 0.0,
+                "abstract_length": ab[0] if ab else None,
+                "keyword_count": ab[1] if ab else None,
+            },
+            "findings": R.records,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        sys.exit(1 if R.fails else 0)
+    print("\n".join(R.lines))
     extra = f"{nums * 1000 / size:.1f} numeric values per 1000 {'characters' if lang == 'zh' else 'letters'}" \
         if size else ""
-    if ab := abstract_stats(items, lang):
+    if ab:
         extra += f"; abstract {ab[0]} {'characters' if lang == 'zh' else 'words'}, {ab[1]} keywords"
     print(f"\n{path.name}: {han} Chinese characters, {words} English words in the text, {refs} references; {extra}; "
           f"{R.fails} FAIL, {len(R.lines) - R.fails} WARN")

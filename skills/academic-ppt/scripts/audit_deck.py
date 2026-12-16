@@ -43,6 +43,7 @@
 只覆盖上面这些格式和文字检查; 论证是否成立、数字是否有出处, 要靠出处核对和换一双眼睛的审阅。
 """
 import argparse
+import json
 import re
 import sys
 from lxml import etree
@@ -499,6 +500,7 @@ def main():
     ap.add_argument('pptx')
     ap.add_argument('--fonts', nargs='*', default=DEFAULT_FONTS)
     ap.add_argument('--allow-nan', action='store_true', help='豁免教学材料中有意出现的 NaN/Inf 文本')
+    ap.add_argument('--json', action='store_true', help='以 JSON 格式输出审计结果')
     a = ap.parse_args()
     whitelist = {normalize_font(fn) or fn for fn in a.fonts}
     try:
@@ -1157,6 +1159,21 @@ def main():
     for fn in sorted(all_fonts):
         if fn not in whitelist:
             warns.append(f'[全片] 字体不在白名单: {fn}')
+
+    if a.json:
+        payload = {
+            'file': a.pptx,
+            'slides': total_slides,
+            'canvas_in': [round(sw_in, 2), round(sh_in, 2)],
+            'fonts': sorted(all_fonts),
+            'status': 'fail' if fails else ('warn' if warns else 'pass'),
+            'fail_count': len(fails),
+            'warn_count': len(warns),
+            'fails': fails,
+            'warns': warns,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 1 if fails else 0
 
     print(f'== audit: {a.pptx}')
     print(f'页数: {total_slides}  画布: {sw_in:.2f}×{sh_in:.2f}in  归一化字体: {sorted(all_fonts)}')

@@ -707,3 +707,31 @@ def test_verify_refs_preview_json_duplicates_openalex_and_retraction(tmp_path, m
     })
     st_ret, _ = refs.check("Lee A, 2021. A paper[J]. Journal. DOI: 10.1234/a")
     assert st_ret == "RETRACTED"
+
+
+def test_reference_preview_ignores_headings_and_entries_in_fences(tmp_path):
+    path = tmp_path / "report.md"
+    example = (
+        "~~~~markdown\n# References\nSynthetic entry outside the actual bibliography.\n"
+        "~~~\nStill inside the example.\n~~~~~\n"
+        "<!--\n## References\nA commented example.\n-->\n"
+    )
+    path.write_text(example, encoding="utf-8")
+    result = run("verify_refs.py", path, "--preview")
+    assert result.returncode != 0 and "No references extracted" in result.stderr
+
+    path.write_text(
+        example + "\n## References\n"
+        "[1] First example citation.\n"
+        "````text\n# Fence content\nFenced text inside the actual bibliography.\n````\n"
+        "[2] Second example citation.\n"
+        "\n## Appendix\nParagraph outside the bibliography.\n",
+        encoding="utf-8",
+    )
+    result = run("verify_refs.py", path, "--preview")
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == [
+        "[1] First example citation.",
+        "[2] Second example citation.",
+        "2 entries (offline preview, not verified)",
+    ]

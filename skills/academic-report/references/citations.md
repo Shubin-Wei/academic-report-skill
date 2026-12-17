@@ -93,7 +93,7 @@ Oke, T.R., 1982. The energetic basis of the urban heat island. Q. J. R. Meteorol
 
 ## 5. 题录核实流程
 
-1. 先用 `python3 <skill-dir>/scripts/verify_refs.py report.md --preview` 离线检查提取的条数、边界和重复文献（同 DOI 或高度相似题名；支持 `.md`、`.txt`、`.bib`、`.docx` 与 `--json`）。Markdown 用独立的“参考文献”或“References”标题，无编号条目间留空行。复杂 BibTeX 宏、多个文献表可先抽成纯题录。没有提取到条目、条数不符或混入正文时先修正输入。
+1. 先用 `python3 <skill-dir>/scripts/verify_refs.py report.md --preview` 离线检查提取的条数、边界和重复文献（同 DOI 或高度相似题名；支持 `.md`、`.txt`、`.bib`、`.docx` 与 `--json`）。Markdown 用独立的“参考文献”或“References”标题，无编号条目间留空行；代码围栏与 HTML 注释中的示例跳过。复杂 BibTeX 宏、多个文献表可先抽成纯题录。没有提取到条目、条数不符或混入正文时先修正输入。
 2. 公开题录去掉 `--preview` 查询 Crossref（未命中或出错时默认回退到 OpenAlex，可用 `--no-openalex` 关闭）。有 DOI 时按 DOI 查询，无 DOI 时按前 300 个字符或题名检索。仅核对格式、要求离线或包含未公开内容时不要发送。逐条读状态，不能用命令退出成功代替核实。
    - `OK` 表示返回的题名、年份和第一作者姓氏通过近似比对。仍需看原文能否支持具体表述。
    - `RETRACTED` 表示 Crossref 或 OpenAlex 标记该文献已撤稿，务必核实并提醒作者替换或说明。

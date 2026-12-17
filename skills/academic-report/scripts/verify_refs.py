@@ -31,8 +31,32 @@ OPENALEX = "https://api.openalex.org/works"
 HEADERS = {"User-Agent": "academic-skills/2.2 (reference checker)"}
 DOI = re.compile(r"10\.\d{4,9}/[^\s,;，；。<>]+")
 REFS = re.compile(r"^ {0,3}#{1,6}[ \t]*(?:参考文献|References)[ \t]*(?:\{[^}\n]*\})?[ \t]*$", re.I | re.M)
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # Common BibTeX fields, including protected capitalisation inside titles and bare years.
 BIB_FIELD = re.compile(r'(\w+)\s*=\s*(\{(?:[^{}]|\{[^{}]*\})*\}|"(?:[^"\\]|\\.)*"|\d+)', re.S)
+
+
+def bibliography_text(text):
+    """Find the Markdown bibliography outside comments and fenced examples."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    visible = []
+    fence = ""
+    for line in text.splitlines():
+        match = FENCE.match(line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                fence = ""
+            continue
+        if match and (match[1][0] == "~" or "`" not in match[2]):
+            fence = match[1]
+            visible.append("")
+            continue
+        visible.append(line)
+    text = "\n".join(visible)
+    heading = REFS.search(text)
+    if not heading:
+        return ""
+    return re.split(r"^ {0,3}#", text[heading.end():], maxsplit=1, flags=re.M)[0]
 
 
 def entries(path):
@@ -74,11 +98,7 @@ def entries(path):
             out.append(entry + (f" DOI: {f['doi']}" if f.get("doi") else ""))
         return out
     if suf == ".md":
-        text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-        heading = REFS.search(text)
-        if not heading:
-            return []
-        section = re.split(r"^ {0,3}#", text[heading.end():], maxsplit=1, flags=re.M)[0]
+        section = bibliography_text(text)
         parts = re.split(r"\n\s*\n|\n(?=[ \t]*\[\d+\])", section)
         return [" ".join(e.split()) for e in parts if e.strip()]
     return [line.strip() for line in text.splitlines() if line.strip()]

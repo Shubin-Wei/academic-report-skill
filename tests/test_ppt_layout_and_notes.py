@@ -433,5 +433,51 @@ def test_render_preview_sanitizes_external_ooxml_links(tmp_path):
     assert "https://example.org" in cleaned_rels
 
 
+def test_slide_text_inspector_and_export_notes_json(tmp_path):
+    import json
+    deck = SCRIPTS.parents[2] / "evals/academic-ppt/fixtures/talk.pptx"
+    hl = run("slide_text.py", deck, "--headlines")
+    assert "#01" in hl and "Backup" in hl
+    md = run("slide_text.py", deck)
+    assert "<!-- Slide 1 -->" in md
+    js = json.loads(run("slide_text.py", deck, "--json").strip())
+    assert js["file"] == "talk.pptx" and len(js["slides"]) >= 5
+
+    # Table + grouped shape extraction on a synthetic deck
+    prs = H.new_presentation()
+    s = H.content_slide(prs, "Method", "Synthetic table and group check", None, "Full speaker notes for this slide.")
+    H.add_three_line_table(s, [["Metric", "Value"], ["Delta", "2.4 C"]], 0.5, H.TOP, 6.0, 2.0)
+    syn = tmp_path / "syn.pptx"
+    H.save(prs, str(syn))
+    syn_md = run("slide_text.py", syn)
+    assert "| Metric | Value |" in syn_md and "| Delta | 2.4 C |" in syn_md
+
+    # export_notes.py --check --minutes 8 --json
+    notes_js = json.loads(run("export_notes.py", deck, "--check", "--minutes", "8", "--json"))
+    assert notes_js["main_units"] == 1352
+    assert notes_js["over_budget_units"] == 152
+    assert notes_js["minutes_budget"] == 8.0
+
+
+def test_audit_flags_leftover_chinese_chrome_in_english_deck(tmp_path):
+    import json
+    H.configure(lang="en")
+    try:
+        prs = H.new_presentation()
+        H.title_slide(prs, "Urban Park Cooling Across Climate Zones", "汇报人：Alice Smith", "Department of Earth Sciences", "2026-12-17", "Opening speaker notes for the title slide.")
+        s = H.content_slide(prs, "Results", "Large parks cool surrounding streets by 2.4 C in summer", None, "Detailed English speaker notes explaining the comparison.")
+        H.add_textbox(s, 0.6, H.TOP, 12.0, 2.0, "Mean cooling distance reaches 350 m across 12 parks.", size=24)
+        out = tmp_path / "en_chrome.pptx"
+        H.save(prs, str(out))
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPTS / "audit_deck.py"), str(out), "--json"],
+            capture_output=True, text=True,
+        )
+        res = json.loads(proc.stdout)
+        assert any("英文汇报屏上残留中文模板词" in w for w in res["warns"]), res["warns"]
+    finally:
+        H.configure(lang="zh")
+
+
 if __name__ == "__main__":
     unittest.main()

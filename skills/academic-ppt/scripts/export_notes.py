@@ -5,6 +5,7 @@ The notes are the full rehearsal script. After rehearsing, speak from the cue sh
 
     python export_notes.py talk.pptx --check          # print timing table only; do not write any files
     python export_notes.py talk.pptx --check --minutes 10  # compare spoken notes with a time limit
+    python export_notes.py talk.pptx --check --minutes 10 --json  # machine-readable timing JSON
     python export_notes.py talk.pptx                  # writes 讲稿.md next to the deck and prints the timing table
     python export_notes.py talk.pptx --cpm 180        # the speaker's measured pace (characters per minute)
     python export_notes.py talk.pptx --stamp          # write a rehearsal copy talk_timed.pptx with "[≤ m:ss]" in each note
@@ -17,6 +18,7 @@ Counted: CJK characters, digits and Latin letters (punctuation and spaces are no
 Hidden slides and notes starting with "备用" / "Backup" count as backup pages and are left out of the duration.
 """
 import argparse
+import json
 import math
 import re
 import sys
@@ -123,6 +125,7 @@ def main():
                     help="only print word counts and estimated duration; do not write markdown files")
     ap.add_argument("--stamp", action="store_true",
                     help='save a rehearsal copy (<name>_timed.pptx) with "[≤ m:ss]" at the start of each spoken note')
+    ap.add_argument("--json", action="store_true", help="output timing summary as JSON")
     a = ap.parse_args()
     if a.check and a.stamp:
         ap.error("--check is read-only and cannot be used with --stamp")
@@ -171,16 +174,44 @@ def main():
         prs.save(timed)
         print(f"已写出排练稿 {timed}（保留原文件 {deck.name} 不变）")
 
+    short = [k for k, units, start, _, _ in rows if start is not None and units < 10]
+    missing = [k for k, units, start, _, _ in rows if start is not None and not units]
+    over_units = (total_units - math.floor(a.minutes * rate)) if a.minutes else None
+    over_sec = round(elapsed - a.minutes * 60) if a.minutes else None
+    if a.json:
+        payload = {
+            "file": deck.name,
+            "rate": rate,
+            "unit": "words" if a.wpm else "chars",
+            "minutes_budget": a.minutes,
+            "main_units": total_units,
+            "estimated_seconds": round(elapsed),
+            "estimated_mmss": mmss(elapsed),
+            "over_budget_units": max(0, over_units) if over_units is not None else 0,
+            "over_budget_seconds": max(0, over_sec) if over_sec is not None else 0,
+            "short_slides": short,
+            "missing_main_notes": missing,
+            "slides": [
+                {
+                    "page": k,
+                    "units": units,
+                    "start_mmss": None if start is None else mmss(start),
+                    "backup": start is None,
+                    "headline": head,
+                }
+                for k, units, start, _, head in rows
+            ],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
     print(f"{'页':>3} {unit:>5} {'到点':>6}")
     for k, units, start, _, _ in rows:
         print(f"{k:>3} {units:>6} {'备用' if start is None else mmss(start):>7}")
     print(f"正文 {total_units} {unit}；每分钟 {rate:g} {unit} → 约 {mmss(elapsed)}")
-    short = [k for k, units, start, _, _ in rows if start is not None and units < 10]
     if short:
         print(f"讲稿很短或缺失的页：{short}")
     if a.minutes:
-        missing = [k for k, units, start, _, _ in rows if start is not None and not units]
-        excess = total_units - math.floor(a.minutes * rate)
+        excess = over_units
         if excess > 0:
             print(f"超时 {mmss(math.ceil(elapsed - a.minutes * 60))}，至少需精简 {excess} {unit}。")
         elif not total_units or missing:

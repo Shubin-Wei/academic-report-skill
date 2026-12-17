@@ -94,6 +94,7 @@ BUZZ_RE = re.compile(r'(赋能|破局|闭环|抓手|范式革新|深度融合|�
 CITE_RE = re.compile(r"([A-Z][A-Za-z'’\-]+(?:\s+(?:et al\.|and|&)(?:\s+[A-Z][A-Za-z'’\-]+)?)?|[\u4e00-\u9fff]{2,8}?(?:等|和[\u4e00-\u9fff]{2,4})?)"
                      r"\s*\((\d{4}[a-z]?(?:\s*,\s*\d{4}[a-z]?)*)(?:\s*,\s*p\.\s*\d+)?\)")
 RESIDUE_RE = re.compile(r'(示例甲|示例乙|Example et al\.|Shiyi et al\.|题名\[J\]|期刊名|Journal Name|Presenter Name|某某)')
+ZH_CHROME_RE = re.compile(r'(?:汇报人|报告人|主讲人|汇报提纲|敬请批评指正|谢谢聆听|感谢聆听|单击此处添加|^(?:目录|参考文献)$)', re.M)
 META_LABEL_RE = re.compile(
     r'(成员\s*[A-Za-z0-9甲乙丙丁]|[（(]\s*(?:本部分|本节|当前部分|第[一二三四五六七八九十\d]+部分主讲[^)）]*)\s*[)）]'
     r'|衔接第[一二三四五六七八九十\d]+部分|(?:期末|课程)?文献精读与课堂展示|课堂展示(?:汇报)?)'
@@ -1110,6 +1111,12 @@ def main():
     residue = sorted(set(RESIDUE_RE.findall(deck_text)))
     if residue:
         warns.append(f'[全片] 有示例脚本的占位内容: {"、".join(residue)}; 换成真实内容(示例本身可忽略)')
+    cjk_total = len(CJK_RE.findall(deck_text))
+    en_total = len(EN_WORD_RE.findall(CJK_RE.sub(' ', deck_text)))
+    if en_total > 2 * max(cjk_total, 10):
+        zh_chrome = sorted({m.group(0).strip() for m in ZH_CHROME_RE.finditer(deck_text)})
+        if zh_chrome:
+            warns.append(f'[全片] 英文汇报屏上残留中文模板词: {"、".join(zh_chrome)}; 请统一替换为英文')
     meta_labels = sorted(set(META_LABEL_RE.findall(deck_text)))
     if meta_labels:
         warns.append(f'[全片] 屏上有假人名或内部协作元标签: {"、".join(meta_labels)}; 换成真实姓名或删掉内部结构提示')

@@ -79,13 +79,25 @@ EN_AI = [
                            r"\bfrom [^.,]{1,25} to [^.,]{1,25},? and "
                            r"(?:even|ultimately|finally)\b|\bfirst(?:ly)?,[^.]*\. [^.]*\bsecond(?:ly)?,"),
     ("over-smooth", r"\bit is worth noting\b|\bit should be noted\b|\bnotably,|\bimportantly,|"
-                    r"\bthis matters because\b|\blet that sink in\b|\bat its core\b"),
+                    r"\bthis matters because\b|\blet that sink in\b|\bat its core\b|"
+                    r",\s*(?:highlighting|underscoring|showcasing|emphasizing|reflecting|fostering|"
+                    r"demonstrating|ensuring)\s+(?:the|its|their|a|an)\b"),
     ("assistant voice", r"\bin this section,? we will\b|\blet us\b|\bin summary\b|\bin conclusion\b|\boverall,|"
                         r"\bwe hope\b|\bthis highlights\b|\bit is important to note\b|\bas we can see\b"),
 ]
 EN_LINKS = r"^(?:Moreover|Furthermore|Additionally|In addition|However|Therefore|Thus|Consequently|Notably|" \
            r"Importantly|" \
            r"Overall|Meanwhile)\b"
+
+
+def mask_direct_quotes(text):
+    """Blank out verbatim direct-quote interiors (preserving string length/offsets) so prose/AI-tell checks
+    do not alter or flag quoted source sentences while short scare-quoted phrases remain visible to Z5/E3."""
+    def _blank(m):
+        s = m[0]
+        return s[0] + (" " * (len(s) - 2)) + s[-1]
+    masked = re.sub(r"“[^“”\n]{8,}”|“[^“”\n]*[，。；：！？][^“”\n]*”", _blank, text)
+    return re.sub(r'"[^"\n]{12,}"|"[^"\n]*[,.;:!?][^"\n]*"', _blank, masked)
 
 
 def ctx(text, m, n=14):
@@ -112,6 +124,7 @@ def check_language(items, lang, R, tex=False, md=False):
                 R.add("WARN", "E1", w, f"full-width punctuation in English text {ctx(t, m, 8)}")
         if kind == "h":
             continue
+        unquoted = mask_direct_quotes(t)
         if lang == "zh":
             bare = CITE_GROUP.sub(lambda m: "（" + "x" * (len(m[0]) - 2) + "）", t)
             bare = re.sub(r"(?<=式)\s*\([\w.\-]+\)", lambda m: "x" * len(m[0]), bare)  # 式(2.1) is the usual form
@@ -119,7 +132,7 @@ def check_language(items, lang, R, tex=False, md=False):
                 R.add("WARN", "Z1", w, f"half-width punctuation {ctx(t, m, 6)}")
             for code, rules in (("Z2", ZH_REGISTER), ("Z4", ZH_AI)):
                 for name, pat in rules:
-                    for m in re.finditer(pat, t):
+                    for m in re.finditer(pat, unquoted):
                         R.add("WARN", code, w, f"{name}「{m[0]}」{ctx(t, m)}")
             if not tex:  # Word and Markdown: Word adds the CJK–Latin gap itself, a typed space doubles it
                 for m in re.finditer(rf"{HAN} +[\dA-Za-z$]|[\dA-Za-z%$] +{HAN}", t):
@@ -129,10 +142,10 @@ def check_language(items, lang, R, tex=False, md=False):
         else:
             for code, rules in (("E1", EN_REGISTER), ("E2", EN_AI)):
                 for name, pat in rules:
-                    for m in re.finditer(pat, t, re.I):
+                    for m in re.finditer(pat, unquoted, re.I):
                         R.add("WARN", code, w, f"{name} '{m[0]}' {ctx(t, m)}")
-        for m in re.finditer(r"显著|significant(?:ly)?", t):
-            near = t[max(0, m.start() - 120): m.end() + 120]
+        for m in re.finditer(r"显著|significant(?:ly)?", unquoted):
+            near = unquoted[max(0, m.start() - 120): m.end() + 120]
             if not STATS.search(near):
                 R.add("WARN", "S1", w, f"「{m[0]}」without a statistical test nearby {ctx(t, m)}")
         if kind == "cap" and lang == "zh" and t.rstrip().endswith("。"):

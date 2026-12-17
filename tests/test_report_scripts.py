@@ -599,6 +599,48 @@ def test_audit_flags_unresolved_crossref(tmp_path):
     assert "F3" in out and "unresolved cross-reference" in out
 
 
+def test_audit_protects_direct_quotes_and_checks_english_participial_padding(tmp_path):
+    code, out = audit(
+        tmp_path,
+        "# 引言\n原文写道：“这一工作具有重要意义，为后续研究奠定了坚实基础。”（Oke, 1982）。\n"
+        "大型公园边界外300 m内午后气温低于周边街区。\n\n"
+        "# 参考文献 {-}\nOke T R, 1982. The energetic basis of the urban heat island[J]. QJRMS, 108(455): 1-24.\n",
+    )
+    assert code == 0 and "Z4" not in out, out
+
+    code_en, out_en = audit(
+        tmp_path,
+        "# Results\nParks cool adjacent streets, highlighting the need for urban planning.\n",
+        name="en.md",
+    )
+    assert code_en == 0 and "E2" in out_en, out_en
+
+
+def test_audit_blind_review_flags_identity_leaks(tmp_path):
+    import json
+    leaky = tmp_path / "leaky.md"
+    leaky.write_text(
+        "# 引言\n\n作者：张三。\n我们前期工作已在 https://github.com/example-lab/proj 公开，"
+        "受国家自然科学基金项目42070001资助。\n\n# 致谢 {-}\n感谢李四老师指导。\n",
+        encoding="utf-8",
+    )
+    r = run("audit_report.py", leaky, "--blind", "--blind-names", "张三,李四", "--json")
+    assert r.returncode == 1
+    data = json.loads(r.stdout)
+    b1_msgs = [f["message"] for f in data["findings"] if f["code"] == "B1"]
+    assert any("张三" in m for m in b1_msgs)
+    assert any("acknowledgements" in m for m in b1_msgs)
+    assert any("grant" in m or "42070001" in m for m in b1_msgs)
+    assert any("github.com" in m for m in b1_msgs)
+    assert any("我们前期" in m for m in b1_msgs)
+
+    clean = tmp_path / "clean_blind.md"
+    clean.write_text("# 引言\n\n大型公园边界外300 m内午后气温低于周边街区。\n", encoding="utf-8")
+    r_ok = run("audit_report.py", clean, "--blind", "--json")
+    assert r_ok.returncode == 0
+    assert json.loads(r_ok.stdout)["fail_count"] == 0
+
+
 # ---------------------------------------------------------------- verify_refs
 def test_preview_references_without_network(tmp_path):
     src = ROOT / "evals/academic-report/fixtures/flawed_report.md"

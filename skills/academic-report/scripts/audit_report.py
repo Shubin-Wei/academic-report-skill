@@ -20,6 +20,8 @@ Checks (FAIL must be fixed; each WARN is read in context and either fixed or kep
   F4 diagrams drawn by the writer: TikZ pictures without data axes, Mermaid/Graphviz/PlantUML blocks, Word
      shapes and SmartArt (FAIL): use a figure from the literature or the user, or a table
   I1 LaTeX \\input/\\include/\\subfile outside the project root (FAIL) or non-UTF-8 encoding fallback (WARN)
+  B1 (--blind / --blind-names) double-blind anonymization check: author/supervisor names, non-empty
+     acknowledgements, grant numbers, personal repo URLs (FAIL); self-identifying phrases (WARN)
   F2 captions: numbering in order (FAIL); Chinese caption ending in 。, separate 资料来源 lines (WARN)
   H1 headings: questions or full stops (FAIL); other punctuation, longer than 25 characters / 15 words (WARN)
   N1 a paragraph carrying more than --max-numbers numeric values (WARN): describe the pattern in words and
@@ -299,6 +301,43 @@ def check_tex_log(path, R):
         R.add("WARN", "C1", "", "\\nocite{*} lists uncited entries")
 
 
+BLIND_ID = re.compile(
+    r"(?:作者|姓名|学号|指导教师|导师|通讯作者|Author|Supervisor|Advisor|Student\s*ID)\s*[：:]\s*\S+",
+    re.I,
+)
+BLIND_GRANT = re.compile(
+    r"(?:国家自然科学基金|国家重点研发计划|基金项目|项目编号|资助编号|Grant\s+No\.?|Funded\s+by|supported\s+by\s+grant)[^。.\n]{0,40}\d{4,}",
+    re.I,
+)
+BLIND_REPO = re.compile(r"https?://(?:github\.com|gitlab\.com|gitee\.com)/[A-Za-z0-9_.\-]+", re.I)
+BLIND_SELF = re.compile(
+    r"(?:笔者|本课题组|本实验室|我们前期|我们先前|\bour\s+previous\s+(?:work|study|paper)\b|\bin\s+our\s+earlier\s+work\b)",
+    re.I,
+)
+
+
+def check_blind(items, R, names=()):
+    """B1: double-blind anonymization check for theses and peer-review manuscripts."""
+    ack_reported = False
+    for kind, t, w in items:
+        if kind not in ("h", "p", "cap", "ref"):
+            continue
+        if kind == "p" and w and re.search(r"致谢|鸣谢|acknowledg", w, re.I) and not ack_reported:
+            R.add("FAIL", "B1", w, "non-empty acknowledgements section in blind-review mode")
+            ack_reported = True
+        for name in names:
+            if name and name in t:
+                R.add("FAIL", "B1", w, f"blind-review name leak「{name}」")
+        if m := BLIND_ID.search(t):
+            R.add("FAIL", "B1", w, f"identity field「{m[0][:30]}」in blind-review mode")
+        if m := BLIND_GRANT.search(t):
+            R.add("FAIL", "B1", w, f"funding/grant number「{m[0][:40]}」in blind-review mode")
+        if m := BLIND_REPO.search(t):
+            R.add("FAIL", "B1", w, f"personal/repo URL「{m[0]}」in blind-review mode")
+        if m := BLIND_SELF.search(t):
+            R.add("WARN", "B1", w, f"self-identifying phrase「{m[0]}」in blind-review mode")
+
+
 def count_words(items):
     text = " ".join(t for k, t, _ in items if k in ("p", "h"))
     return len(re.findall(HAN, text)), len(re.findall(r"[A-Za-z]+(?:['’-][A-Za-z]+)*", text))
@@ -311,6 +350,9 @@ def main():
     ap.add_argument("--max-numbers", type=int, default=5, help="numeric values allowed per paragraph")
     ap.add_argument("--inline-numeric", action="store_true",
                     help="the target journal prints numeric citations on the line, e.g. IEEE [1]")
+    ap.add_argument("--blind", action="store_true", help="check for double-blind anonymization leaks (B1)")
+    ap.add_argument("--blind-names", default="",
+                    help="comma-separated author/supervisor/lab names to flag (implies --blind)")
     ap.add_argument("--json", action="store_true", help="output findings as machine-readable JSON")
     a = ap.parse_args()
     path = Path(a.file).resolve()
@@ -325,6 +367,9 @@ def main():
     check_floats(items, R)
     check_ref_ends(items, R)
     check_numbers(items, R, a.max_numbers)
+    if a.blind or a.blind_names:
+        names = [n.strip() for n in re.split(r"[,，;；]", a.blind_names) if n.strip()]
+        check_blind(items, R, names=names)
     if path.suffix == ".tex":
         check_tex_log(path, R)
     refs = sum(k in ("ref", "bibkey") for k, _, _ in items)

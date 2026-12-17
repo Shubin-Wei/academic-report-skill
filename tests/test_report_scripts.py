@@ -648,6 +648,51 @@ def test_reference_candidates_are_not_confirmed(monkeypatch):
     import verify_refs as refs
     record = {"author": [{"family": "Lee"}], "issued": {"date-parts": [[2021]]}, "title": ["A paper"]}
     monkeypatch.setattr(refs, "get", lambda url: {"items": [record]})
-    assert refs.check("Lee A, 2021. A paper[J]. Journal.")[0].startswith("MATCH?")
+    assert refs.check("Lee A, 2021. A paper[J]. Journal.", use_openalex=False)[0].startswith("MATCH?")
     monkeypatch.setattr(refs, "get", lambda url: {"title": ["A paper"]})
-    assert refs.check("Lee A, 2021. A paper[J]. Journal. DOI: 10.1234/a.")[0].startswith("CHECK")
+    assert refs.check("Lee A, 2021. A paper[J]. Journal. DOI: 10.1234/a.", use_openalex=False)[0].startswith("CHECK")
+
+
+def test_verify_refs_preview_json_duplicates_openalex_and_retraction(tmp_path, monkeypatch):
+    import json
+    import verify_refs as refs
+
+    bib = ROOT / "examples/academic-report/latex/refs.bib"
+    res = run("verify_refs.py", bib, "--preview", "--json")
+    assert res.returncode == 0, res.stderr
+    data = json.loads(res.stdout)
+    assert data["mode"] == "preview" and data["count"] == 6 and data["duplicates"] == []
+
+    dup_txt = tmp_path / "dups.txt"
+    dup_txt.write_text(
+        "[1] Lee A, 2021. Cooling effect of urban parks[J]. Journal, 1: 1-5. DOI: 10.1234/cool.\n"
+        "[2] Lee A, 2021. Cooling effect of urban parks[J]. Journal, 1: 1-5. DOI: 10.1234/cool.\n",
+        encoding="utf-8",
+    )
+    dup_res = run("verify_refs.py", dup_txt, "--preview", "--json")
+    assert dup_res.returncode == 0
+    dup_data = json.loads(dup_res.stdout)
+    assert len(dup_data["duplicates"]) >= 1
+
+    monkeypatch.setattr(refs, "get", lambda url: (_ for _ in ()).throw(RuntimeError("not found")))
+    monkeypatch.setattr(refs, "get_openalex", lambda url: {
+        "title": "A paper",
+        "publication_year": 2021,
+        "authorships": [{"author": {"display_name": "Alice Lee"}}],
+        "primary_location": {"source": {"display_name": "Journal"}},
+        "doi": "https://doi.org/10.1234/a",
+        "is_retracted": False,
+    })
+    st, detail = refs.check("Lee A, 2021. A paper[J]. Journal. DOI: 10.1234/a")
+    assert st == "OK" and detail.startswith("[OpenAlex] ")
+
+    monkeypatch.setattr(refs, "get_openalex", lambda url: {
+        "title": "A paper",
+        "publication_year": 2021,
+        "authorships": [{"author": {"display_name": "Alice Lee"}}],
+        "primary_location": {"source": {"display_name": "Journal"}},
+        "doi": "https://doi.org/10.1234/a",
+        "is_retracted": True,
+    })
+    st_ret, _ = refs.check("Lee A, 2021. A paper[J]. Journal. DOI: 10.1234/a")
+    assert st_ret == "RETRACTED"

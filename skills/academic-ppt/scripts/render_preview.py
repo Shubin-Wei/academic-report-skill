@@ -10,6 +10,7 @@
 
 总览拼图看整体和相邻页是否雷同; 标注压字、单字成行、数字与单位被拆开要看整页图。
 LibreOffice 路线会保留 PDF, 并用 pdffonts 列出实际使用的字体: 出现允许列表以外的字体, 说明有文字回退了。
+预览包含隐藏页，页码与源 PPTX 一致。
 
 依赖:
   主路径: Windows + Microsoft PowerPoint + pywin32 + Pillow
@@ -159,6 +160,8 @@ def _check_fonts(pdf_path, allowed_fonts):
 
 
 def _render_via_libreoffice(path, outdir, full_pages, allowed_fonts):
+    from pptx import Presentation
+
     soffice = shutil.which('soffice') or shutil.which('libreoffice')
     if not soffice:
         raise RuntimeError('未找到 pywin32/PowerPoint, 且未安装 LibreOffice (soffice)')
@@ -166,6 +169,8 @@ def _render_via_libreoffice(path, outdir, full_pages, allowed_fonts):
         import pymupdf as fitz
     except ImportError:  # PyMuPDF before 1.24
         import fitz
+    expected_pages = len(Presentation(path).slides)
+    pdf_filter = 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"true"}}'
     tmp = os.path.join(outdir, '_tmp')
     os.makedirs(tmp, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='lo_render_') as lo_tmp:
@@ -176,7 +181,7 @@ def _render_via_libreoffice(path, outdir, full_pages, allowed_fonts):
         try:
             r = subprocess.run(
                 [soffice, f'-env:UserInstallation={lo_profile}', '--headless', '--norestore', '--nologo',
-                 '--convert-to', 'pdf', '--outdir', lo_out, path],
+                 '--convert-to', pdf_filter, '--outdir', lo_out, path],
                 stdout=subprocess.DEVNULL, timeout=600, env=env)
             if r.returncode != 0:
                 raise SystemExit(f'LibreOffice 转换失败(退出码 {r.returncode})。' + _sandbox_hint())
@@ -184,6 +189,12 @@ def _render_via_libreoffice(path, outdir, full_pages, allowed_fonts):
             src_pdf = os.path.join(lo_out, pdf_name)
             if not os.path.exists(src_pdf):
                 raise SystemExit('LibreOffice 未生成 PDF。' + _sandbox_hint())
+            with fitz.open(src_pdf) as pdf:
+                if len(pdf) != expected_pages:
+                    raise SystemExit(
+                        f'LibreOffice 导出了 {len(pdf)} 页，PPTX 有 {expected_pages} 页，页码无法对应。'
+                        '请用支持 ExportHiddenSlides 的 LibreOffice，或用 PowerPoint 路线。'
+                    )
             pdf_path = os.path.join(outdir, pdf_name)
             shutil.move(src_pdf, pdf_path)
             print(pdf_path)
@@ -233,7 +244,7 @@ def _prepare_preview(path, outdir):
         for block in iter(lambda: deck.read(1024 * 1024), b""):
             digest.update(block)
     stamp = Path(outdir, ".preview-sha256")
-    current = digest.hexdigest()
+    current = 'all-slides:' + digest.hexdigest()
     if stamp.is_file() and stamp.read_text().strip() != current:
         for item in Path(outdir).iterdir():
             if item.is_file() and re.fullmatch(r"(?:sheet[0-9]+|page[0-9]{3,})[.]png", item.name):

@@ -101,6 +101,7 @@ Every block below is a standalone pattern showing how to call ppt_helpers.py bui
 # H.conclusion_slide(prs, ["发现及其范围", "意义", "下一步"], "全场带走的一句话", figure="fig_key",
 #                    cite="Author (2024)", notes="收尾讲稿")
 # H.ref_slide(prs, ["作者, 2024. 题名[J]. 期刊, 1(1): 1–10. DOI: ..."])
+# ref_slide hides the slide by default. For a custom Q&A slide, call H.hide_slide(slide).
 # print(H.save(prs, "talk.pptx"))                          # writes only talk.pptx (pass track_hash=True for sha256 guard)
 
 # ---------------------------------------------------------------- Paper strips / matched details

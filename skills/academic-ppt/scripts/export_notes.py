@@ -27,7 +27,8 @@ from pathlib import Path
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
-STAMP_RE = re.compile(r"^\[≤ \d+:\d{2}\]\s*")
+from slide_notes import STAMP_RE, is_backup, notes_text
+
 # Do not split on common English abbreviations (et al., Fig., Dr., Prof., Eq., vs., e.g., i.e.)
 SENTENCE_RE = re.compile(
     r".+?(?:[。！？!?]|(?<!\bal)(?<!\bFig)(?<!\bEq)(?<!\bDr)(?<!\bProf)(?<!\bvs)(?<!\be\.g)(?<!\bi\.e)[.](?=\s)|$)",
@@ -36,7 +37,6 @@ SENTENCE_RE = re.compile(
 CJK_RE = re.compile(r"[一-鿿]")
 CJK_GAP_RE = re.compile(r"(?<=[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef])\s+(?=[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef])")
 EMU_IN = 914400
-BACKUP_RE = re.compile(r"^\s*(备用|Backup)", re.I)
 
 
 def spoken_units(text, wpm):
@@ -106,10 +106,8 @@ def positive(value):
 
 
 def read_notes(slide):
-    frame = slide.notes_slide.notes_text_frame if slide.has_notes_slide else None
-    body = STAMP_RE.sub("", frame.text if frame is not None else "")
-    hidden = slide._element.get("show") in ("0", "false")
-    return body, hidden or bool(BACKUP_RE.match(body))
+    notes = notes_text(slide)
+    return STAMP_RE.sub("", notes), is_backup(slide, notes)
 
 
 def main():

@@ -51,6 +51,8 @@ from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 
+from slide_notes import is_backup as is_backup_slide, notes_text
+
 EMU_IN = 914400.0
 
 FONT_ALIASES = {
@@ -125,7 +127,6 @@ A_NS = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 KPI_NUM_RE = re.compile(r'^[≈~<>±]?\s*\d[\d.,]*\s*[%+×xX万亿元人家个项倍]?$')
 DIVIDER_KW_RE = re.compile(r'^(目录|汇报目录|汇报提纲|提纲|CONTENTS|Outline|谢谢.*|致谢|感谢.*|.*批评指正.*|Backup|The end!?|'
                            r'Thank you.*|Thanks!?|Questions\??)$', re.I)
-BACKUP_NOTES_RE = re.compile(r'^\s*(\[≤ \d+:\d{2}\]\s*)?(备用|Backup)', re.I)
 # F20 giveaways (script-and-citations.md 一.6): traces of a chat, a generator or a template on screen or in the notes
 GIVEAWAY_RE = re.compile(
     r'(根据(?:您|你)|按照?(?:您|你)的|(?:您|你)(?:提供|给出|上传|发来|要求)的?|'
@@ -534,10 +535,10 @@ def main():
     slot_records = []
     total_slides = len(prs.slides)
     last_talk_slide = 0  # with a numbered list it is the conclusion page, whatever its headline says
-    for i, s in enumerate(prs.slides, 1):
-        notes = s.notes_slide.notes_text_frame.text if s.has_notes_slide else ''
+    slide_notes = [notes_text(s).strip() for s in prs.slides]
+    for i, (s, notes) in enumerate(zip(prs.slides, slide_notes), 1):
         texts = [sh.text_frame.text.strip() for sh in iter_shapes(s.shapes) if sh.has_text_frame]
-        if s._element.get('show') != '0' and not BACKUP_NOTES_RE.match(notes) \
+        if not is_backup_slide(s, notes) \
                 and not any(t.startswith(('参考文献', 'References')) for t in texts):
             last_talk_slide = i
 
@@ -607,10 +608,8 @@ def main():
         ) or (i == last_talk_slide and numbered >= 2)
 
         # --- notes ---
-        notes = ''
-        if s.has_notes_slide and s.notes_slide.notes_text_frame is not None:
-            notes = s.notes_slide.notes_text_frame.text.strip()
-        is_backup = s._element.get('show') == '0' or bool(BACKUP_NOTES_RE.match(notes))
+        notes = slide_notes[i - 1]
+        is_backup = is_backup_slide(s, notes)
         min_notes = 8 if (is_cover or is_toc_or_thanks or is_backup) else 30
         if len(notes) < min_notes:
             P(f'备注缺失或过短({len(notes)}字 <{min_notes}):需要可以照着讲的讲稿')

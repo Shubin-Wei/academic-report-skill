@@ -1183,8 +1183,15 @@ def question_slide(prs, question, kicker=None, notes=""):
     return s
 
 
-def ref_slide(prs, refs, size=16, kicker=None, headline=None):
-    """Reference list as a backup page after the end page; one entry per paragraph, see references/script-and-citations.md."""
+def hide_slide(slide):
+    """Skip this slide in the normal PowerPoint slideshow."""
+    slide._element.set("show", "0")
+
+
+def ref_slide(prs, refs, size=16, kicker=None, headline=None, *, hidden=True):
+    """Build a reference slide, hidden in the slideshow by default."""
     s = content_slide(prs, kicker or label("backup"), headline or label("refs"), None, label("backup_note"), section="")
     add_textbox(s, 0.6, TOP, W - 1.2, BOTTOM - TOP, refs, size=size, spacing=1.15, after=8)
+    if hidden:
+        hide_slide(s)
     return s

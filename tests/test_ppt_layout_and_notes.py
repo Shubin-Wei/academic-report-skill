@@ -1,11 +1,13 @@
 """Clean header, take-home conclusion page, bottom-bold audit and the cue sheet.
 Run with python -m unittest discover -s tests. No rendering engine required."""
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "academic-ppt" / "scripts"
@@ -387,6 +389,47 @@ def test_timing_ignores_hidden_and_backup_language(tmp_path):
     assert "超时 0:30" in over and "65 词" in over
     assert "余量 1:00" in run("export_notes.py", path, "--check", "--minutes", "2")
     assert path.read_bytes() == before and list(tmp_path.iterdir()) == [path]
+
+
+def test_backup_audit_and_timing_agree_on_native_and_legacy_markers(tmp_path):
+    prs = H.new_presentation()
+    H.content_slide(prs, "研究", "实验设计与比较范围", None, "这是一段完整的主讲备注，用来交代实验条件、比较方法以及本次报告所使用的观察指标。")
+    q_and_a = H.content_slide(prs, "答疑", "补充材料与方法说明", None, "答疑时补充细节。")
+    q_and_a._element.set("show", "false")
+    legacy = H.content_slide(prs, "答疑", "补充结果与条件", None, "  [≤ 1:30] 备用页。")
+    refs = H.ref_slide(prs, ["Reference example."])
+    assert refs._element.get("show") == "0"
+    visible = H.ref_slide(prs, ["Reference example."], hidden=False)
+    assert visible._element.get("show") is None and legacy._element.get("show") is None
+    path = tmp_path / "appendix.pptx"
+    prs.save(path)
+
+    assert "FAIL (0)" in run("audit_deck.py", path)
+    rows = run("export_notes.py", path, "--check").splitlines()[1:6]
+    assert [row.split()[-1] for row in rows] == ["0:00", "备用", "备用", "备用", "备用"]
+
+
+@pytest.mark.skipif(not (shutil.which("soffice") or shutil.which("libreoffice")), reason="LibreOffice unavailable")
+def test_libreoffice_preview_preserves_original_numbers_with_hidden_slides(tmp_path):
+    import pymupdf
+    from pptx import Presentation
+    from render_preview import _render_via_libreoffice
+
+    prs = Presentation()
+    for index in range(1, 4):
+        slide = prs.slides.add_slide(prs.slide_layouts[5])
+        slide.shapes.title.text = f"Slide specimen {index}"
+        if index == 2:
+            H.hide_slide(slide)
+    path = tmp_path / "demo.pptx"
+    prs.save(path)
+    source = path.read_bytes()
+    out = tmp_path / "preview"
+    _render_via_libreoffice(str(path), str(out), [2, 3], ["Calibri"])
+    with pymupdf.open(out / "demo.pdf") as pdf:
+        assert [p.get_text().strip() for p in pdf] == [f"Slide specimen {i}" for i in range(1, 4)]
+    assert sorted(p.name for p in out.glob("*.png")) == ["page002.png", "page003.png"]
+    assert path.read_bytes() == source
 
 
 def test_timing_does_not_claim_fit_with_missing_notes(tmp_path):

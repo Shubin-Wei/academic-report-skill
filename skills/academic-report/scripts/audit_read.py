@@ -120,15 +120,55 @@ def default_font(doc):
     return rf.get(qn("w:hAnsi")) if rf is not None else None
 
 
-def tex_source(path, seen=None):
-    seen = seen or set()
+def read_text_robust(path):
+    """Read text defensively: UTF-8 (with BOM) -> GB18030 -> UTF-8 replace."""
+    data = Path(path).read_bytes()
+    try:
+        return data.decode("utf-8-sig"), None
+    except UnicodeDecodeError:
+        pass
+    try:
+        return data.decode("gb18030"), f"{Path(path).name}: decoded as GB18030 (convert to UTF-8)"
+    except UnicodeDecodeError:
+        return data.decode("utf-8", errors="replace"), f"{Path(path).name}: invalid encoding (characters replaced)"
+
+
+def _is_within(path, root):
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+def tex_source(path, seen=None, root=None, issues=None):
+    path = Path(path).resolve()
+    root = path.parent if root is None else Path(root).resolve()
+    seen = set() if seen is None else seen
     seen.add(path)
-    s = re.sub(r"(?<!\\)%.*", "", path.read_text(encoding="utf-8"))
+    raw_text, warn = read_text_robust(path)
+    if warn and issues is not None:
+        issues.append(("encoding", warn, path.name))
+    s = re.sub(r"(?<!\\)%.*", "", raw_text)
 
     def inc(m):
-        p = (path.parent / m[1]).with_suffix(".tex") if not m[1].endswith(".tex") else path.parent / m[1]
-        return tex_source(p, seen) if p.exists() and p not in seen else ""
-    return re.sub(r"\\(?:input|include)\{([^}]+)\}", inc, s)
+        raw = m[1].strip()
+        cand_raw = Path(raw if raw.endswith(".tex") else raw + ".tex")
+        if cand_raw.is_absolute():
+            if issues is not None:
+                issues.append(("include_outside", raw, path.name))
+            return ""
+        cand = (path.parent / cand_raw).resolve()
+        if not cand.exists() and path.parent != root:
+            alt = (root / cand_raw).resolve()
+            if alt.exists():
+                cand = alt
+        if not _is_within(cand, root):
+            if issues is not None:
+                issues.append(("include_outside", raw, path.name))
+            return ""
+        return tex_source(cand, seen, root=root, issues=issues) if cand.is_file() and cand not in seen else ""
+    return re.sub(r"\\(?:input|include|subfile)\{([^}]+)\}", inc, s)
 
 
 def read_tex(path):
@@ -137,7 +177,8 @@ def read_tex(path):
     Floats are numbered in order of appearance per kind; \\ref{label} becomes the same number, so mentions and
     captions can be compared without compiling. \\cite keys are checked against \\bibitem keys (from the
     thebibliography environment or the .bbl that BibTeX writes)."""
-    s = tex_source(path)
+    issues = []
+    s = tex_source(path, issues=issues)
     numeric = re.search(r"\\usepackage\[[^\]]*\bnumeric\b[^\]]*\]\{reportstyle\}|gbt7714-numerical|"
                         r"\\usepackage\[[^\]]*\bsuper\b[^\]]*\]\{gbt7714\}", s)
     s = s[s.find("\\begin{document}"):] if "\\begin{document}" in s else s
@@ -193,7 +234,7 @@ def read_tex(path):
         if len(text) > 15:
             items.append(("p", text, where))
             items += [("plaincite", m[0], where) for m in re.finditer(NUMCITE, text)]  # typed, not \\cite
-    return items + drawn + ([("numeric", "", "")] if numeric else [])
+    return items + drawn + issues + ([("numeric", "", "")] if numeric else [])
 
 
 SETUP_COMMANDS = ("definecolor", "colorlet", "lstset", "lstdefinestyle", "lstdefinelanguage", "newcommand",

@@ -16,8 +16,10 @@ Checks (FAIL must be fixed; each WARN is read in context and either fixed or kep
      URL is left alone) (WARN)
   C2 Chinese text mixing "Smith 等" and "Smith et al." (WARN)
   F1 every figure and table is mentioned in the text and first mentioned before it appears (FAIL)
+  F3 unresolved cross-references such as 图?, Fig. ?, 式? or Eq. ? (FAIL)
   F4 diagrams drawn by the writer: TikZ pictures without data axes, Mermaid/Graphviz/PlantUML blocks, Word
      shapes and SmartArt (FAIL): use a figure from the literature or the user, or a table
+  I1 LaTeX \\input/\\include/\\subfile outside the project root (FAIL) or non-UTF-8 encoding fallback (WARN)
   F2 captions: numbering in order (FAIL); Chinese caption ending in 。, separate 资料来源 lines (WARN)
   H1 headings: questions or full stops (FAIL); other punctuation, longer than 25 characters / 15 words (WARN)
   N1 a paragraph carrying more than --max-numbers numeric values (WARN): describe the pattern in words and
@@ -204,6 +206,10 @@ def check_marks(items, lang, R, inline):
         if kind == "drawn":
             R.add("FAIL", "F4", w, f"diagram drawn by the writer ({t[:40]}): use a figure from the literature or "
                   "the user, or a table")
+        elif kind == "include_outside":
+            R.add("FAIL", "I1", w, f"LaTeX include outside project root (blocked): {t}")
+        elif kind == "encoding":
+            R.add("WARN", "I1", w, t)
         elif kind == "qfont" and lang == "zh":
             R.add("FAIL", "Z1", w, f"Chinese quotes in a Western font print as English quotes: {t} → a Chinese font")
     refs = [t for k, t, _ in items if k == "ref"]
@@ -246,6 +252,10 @@ def check_floats(items, R):
                 R.add("FAIL", "F1", w, f"{label} {num} is never mentioned in the text")
             elif mentions[(kind, num)] > i:
                 R.add("FAIL", "F1", w, f"{label} {num} appears before the text first mentions it")
+    for k, t, w in items:
+        if k == "p":
+            for m in re.finditer(r"(?:图|表|式|Fig\.|Figure|Table|Eq\.)\s*\?", t):
+                R.add("FAIL", "F3", w, f"unresolved cross-reference「{m[0]}」: check the label name")
 
 
 def check_ref_ends(items, R):

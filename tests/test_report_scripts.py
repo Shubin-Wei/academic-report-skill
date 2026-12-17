@@ -86,6 +86,7 @@ def test_comment_block_is_skipped():
 # ---------------------------------------------------------------- build_docx
 @pytest.mark.skipif(not has_pandoc(), reason="pandoc needed for equations")
 def test_build_example(tmp_path):
+    pytest.importorskip("docx")
     src = ROOT / "examples" / "academic-report"
     shutil.copytree(src / "docx", tmp_path / "docx", ignore=shutil.ignore_patterns("*.docx", "*.pdf", "*_preview"))
     shutil.copytree(src / "figures", tmp_path / "figures")
@@ -104,6 +105,7 @@ def test_build_example(tmp_path):
 
 
 def test_build_keywords_footnotes_chinese_headings(tmp_path):
+    pytest.importorskip("docx")
     (tmp_path / "report.toml").write_text('title = "题目"\n[page]\nheading_numbers = "chinese"\n'
                                           'footnote_numbers = "circle"\n', encoding="utf-8")
     (tmp_path / "report.md").write_text("# 摘要 {-}\n摘要。\n\n**关键词：**甲，乙\n\n# 绪论\n## 背景\n### 细节\n"
@@ -120,6 +122,7 @@ def test_build_keywords_footnotes_chinese_headings(tmp_path):
 
 
 def test_build_continued_tables(tmp_path):
+    pytest.importorskip("docx")
     from lo_export import lo_python
     if not lo_python():
         pytest.skip("LibreOffice needed to find page breaks")
@@ -138,6 +141,7 @@ def test_build_continued_tables(tmp_path):
 
 
 def test_build_thesis_front_matter(tmp_path):
+    pytest.importorskip("docx")
     (tmp_path / "report.toml").write_text("""title = "题目"
 [page]
 front_numbering = "upperRoman"
@@ -179,6 +183,7 @@ Abstract.
 
 @pytest.mark.skipif(not has_pandoc(), reason="pandoc needed for equations")
 def test_build_english_manuscript(tmp_path):
+    pytest.importorskip("docx")
     src = ROOT / "examples" / "academic-report"
     shutil.copytree(src / "docx-en", tmp_path / "docx-en", ignore=shutil.ignore_patterns("*.docx", "*.pdf"))
     shutil.copytree(src / "figures", tmp_path / "figures")
@@ -354,7 +359,8 @@ Repeated ambient noise tomography (ANT) differs (Oke, 1982), as the "cooling dis
 
 
 def test_audit_numeric_citations_superscript(tmp_path):
-    from docx import Document
+    docx = pytest.importorskip("docx")
+    Document = docx.Document
     doc = Document()
     doc.add_heading("引言", 1)
     p = doc.add_paragraph("城市热岛已有大量研究")
@@ -535,6 +541,32 @@ def test_example_latex_style_matches_template():
     a = ROOT / "skills" / "academic-report" / "assets" / "latex" / "zh" / "reportstyle.sty"
     b = ROOT / "examples" / "academic-report" / "latex" / "reportstyle.sty"
     assert a.read_text(encoding="utf-8") == b.read_text(encoding="utf-8")
+
+
+def test_latex_include_boundary_subfile_and_gb18030(tmp_path):
+    outside = tmp_path / "secret.tex"
+    outside.write_text("\\section{泄露}\n绝密内容。\n", encoding="utf-8")
+    proj = tmp_path / "proj"
+    (proj / "chapters").mkdir(parents=True)
+    (proj / "chapters" / "ch1.tex").write_bytes(
+        "\\section{背景}\n城市公园在夏季午后具有降温效应。\n".encode("gb18030")
+    )
+    main = proj / "main.tex"
+    main.write_text(
+        "\\begin{document}\n\\subfile{chapters/ch1}\n\\input{../secret}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    r = run("audit_report.py", main)
+    assert r.returncode == 1
+    assert "I1" in r.stdout and "outside project root" in r.stdout
+    assert "GB18030" in r.stdout
+    assert "泄露" not in r.stdout
+
+
+def test_audit_flags_unresolved_crossref(tmp_path):
+    code, out = audit(tmp_path, "# 结果\n见@fig:missing。\n\n# 参考文献 {-}\n")
+    assert code == 1
+    assert "F3" in out and "unresolved cross-reference" in out
 
 
 # ---------------------------------------------------------------- verify_refs

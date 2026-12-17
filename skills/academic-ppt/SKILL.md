@@ -18,7 +18,7 @@ metadata:
 - **先读背景文件**：项目里有 `.agents/academic-profile.md` 时先读（格式见 `templates.md` §9，和 academic-report 共用）。里面已有的设置（汇报人与单位写法、模板、主色、语速、术语表、修改意见）不再问，只问这场汇报特有的；与用户这次说的冲突时，以这次为准。
 - 事实自己查，决定交给用户：用户给的论文、数据、旧 PPT、模板先读，能读出来的不问。
 - 有结构化提问工具就用，没有就列编号问题。推荐项放第一个并标“（推荐）”，措辞让用户回答“是”就等于采纳推荐。
-- 已确认且未改动的结构不再追问。用户说“先出初稿、边看边改”且资料齐全时走**快速模式**（集中确认一次大纲就出初稿）；只点名改某几处时走**局部修改**（只改点名项）。
+- 已确认且未改动的结构不再追问。用户说“先出初稿、边看边改”且资料齐全时走**快速模式**（集中确认一次大纲就出初稿）；只点名改某几处时走**局部修改**（只改点名项）。若用户仅部分委托（如“内容你定”），已指定的模板、时长等不得擅改，未给的汇报人、日期等关键项仍先问或留空。
 - **无人值守**：调用方说明这次运行没有人能回答问题（批处理、定时任务、自动流水线）时不停下：用背景文件和本技能的默认值做完，汇报人、日期等没有来源的信息留空（不填假名），交付时把采用的全部假设和留空项列在最前面。只要有人能回答，就照上面先问。
 
 ## 常见请求从哪里进
@@ -44,7 +44,7 @@ metadata:
 | `references/script-and-citations.md` | 写讲稿和提示词、估算时长、答疑准备、不露馅、页脚引用、参考文献表 |
 | `references/templates.md` | 大纲、出处核对、说明、答疑准备、确认点提问清单、子 agent 审阅提示词、文献检索模板 |
 
-脚本（`<skill-dir>/scripts/`，统一用 `python3` 调用，参数看 `--help`）：`doctor.py`（一键诊断 Python、依赖包、渲染工具与字体，支持 `--json`）、`ppt_helpers.py`（页面积木与 `H.save`）、`talk_skeleton.py`（生成脚本起点）、`recipes.py`（helper 写法速查，写脚本前先读）、`inspect_template.py`（检查学校模板）、`pdf_tools.py`（PDF 翻页与 300 dpi 截图）、`audit_deck.py`（自动审计，支持 `--json`）、`render_preview.py`（渲染与回退字体检查）、`export_notes.py`（估时；按需导出讲稿和提示词）。
+脚本（`<skill-dir>/scripts/`，统一用 `python3` 调用，参数看 `--help`）：`doctor.py`（一键诊断 Python、依赖包、渲染工具与字体，支持 `--json`）、`ppt_helpers.py`（页面积木与 `H.save`）、`talk_skeleton.py`（生成脚本起点）、`recipes.py`（helper 写法速查，写脚本前先读）、`inspect_template.py`（检查学校模板）、`pdf_tools.py`（PDF 翻页与 300 dpi 截图）、`slide_text.py`（只读提取全片文字/表格/图表/备注，支持 `--headlines` 查标题串与 `--json`）、`audit_deck.py`（自动审计，支持 `--json`）、`render_preview.py`（渲染与回退字体检查）、`export_notes.py`（估时，支持 `--json`；按需导出讲稿和提示词）。
 
 ## 场合分流
 
@@ -88,18 +88,18 @@ metadata:
 ### 5. 自检（必做）
 1. `python3 <skill-dir>/scripts/audit_deck.py <out.pptx>`（需要机器解析时加 `--json`）：修到 **0 FAIL**。能明确修复的 WARN（文字偏多、封面留空、跨页指向、图注过长、假人名、日期区间、图文空沟与底白、跨页同位重复内容）交稿前修完，只保留确有科研理由的（如细长定位条带、同坐标连续对照）并在交稿时说明。审计只查格式和文字，论证与图要靠后面几步。
 2. `python3 <skill-dir>/scripts/render_preview.py <out.pptx> --out "$WORKDIR/preview"`（先总览再 `--full`）：查标注压字、图片遮字、孤字换行与回退字体。LibreOffice 在沙箱里起不来时，请用户在普通终端运行渲染再把图交回目检。
-3. `python3 <skill-dir>/scripts/export_notes.py <out.pptx> --check --minutes <主讲分钟>`：核对每页字数、总时长与超时（不落盘；主讲时长未知就省略 `--minutes`）。
+3. `python3 <skill-dir>/scripts/export_notes.py <out.pptx> --check --minutes <主讲分钟>`：核对每页字数、总时长与超时（不落盘；支持 `--json`；主讲时长未知就省略 `--minutes`）。用 `slide_text.py <out.pptx> --headlines` 单独抽读标题串（Ghost Deck 检查），确认只看标题能跟上完整论证。
 4. 逐页过“配图自查表”（`design-and-figures.md` §7）：制图不清时改图或换图；数据本身重叠、效应弱或分歧大时保留原结果，改标题和讲稿。
 5. **换一双眼睛 + 科研复核**（`templates.md` §7）：一个只看渲染图挑版式与焦点，另一个对照图注、方法和讲稿查过度推断；没有子 agent 就自己缩图 1/4 按同样问题复核。
 审计只查得到字号、位置和字面；标题串能否连成论证、图是否真的支持这页的论断、讲稿是否超出证据、讲者能否答得上讲稿里的每个术语，只能靠第 4、5 步人看。
 
-6. **过关标准（全部满足才交付）**：`audit_deck.py` 退出码为 0、`export_notes.py --check` 估时合理、渲染图已目检（或已说明沙箱限制）、`$WORKDIR` 已删除、用户目录只新增或更新了目标 `.pptx`（及经同意的 `.agents/academic-profile.md`）。
+6. **过关标准（全部满足才交付）**：**最新一次改动后**重新运行并确认 `audit_deck.py` 退出码为 0、`export_notes.py --check` 估时合理（不沿用改前结果）、渲染图已目检（或已说明沙箱限制）、`$WORKDIR` 已删除、用户目录只新增或更新了目标 `.pptx`（及经同意的 `.agents/academic-profile.md`）。
 
 ### 6. 初稿与修改（确认点三）
 交稿时在对话中给出简要自检与出处摘要，提醒用户在 PowerPoint 里打开核对换行。局部修改已有 `.pptx` 时用 python-pptx 改元素（改 `run.text`），不在用户目录留 `backup/`、`_v2.pptx` 或临时文件。只改用户点名项，保留用户原句；他人审阅意见逐条核对后分“属实 / 可选 / 不同意”汇报；一轮改完即汇报。
 
 ### 分支：检查或美化已有 PPT
-先跑 `audit_deck.py` 和 `render_preview.py --out "$WORKDIR/preview"`，按“结构与逻辑 → 图 → 版式”在对话中出诊断清单，用户确认后再改；保留原有的科学图与真实数据，改完清理 `$WORKDIR`，只交付更新后的 `.pptx`。
+先跑 `slide_text.py --headlines`、`audit_deck.py` 和 `render_preview.py --out "$WORKDIR/preview"`，按“结构与逻辑 → 图 → 版式”在对话中出诊断清单，用户确认后再改；保留原有的科学图与真实数据，改完清理 `$WORKDIR`，只交付更新后的 `.pptx`。
 
 ## 看着对、其实错
 

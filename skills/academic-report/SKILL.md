@@ -19,7 +19,7 @@ metadata:
 - 有结构化提问工具（AskUserQuestion、request_user_input 等）就用；没有就在回复里列编号问题。每题给选项和各自的后果，推荐项放第一个、标“（推荐）”，措辞让用户回答“是”就等于采纳推荐。
 - 事实自己查，决定交给用户：用户给的规范、模板、范例先读，能从文件里读出来的不问，只问文件没写的和文件之间冲突的。
 - 用户回答之前只读文件：不建 `$WORKDIR`、不复制模板、不写大纲和正文。用户的第一句话（“帮我写一份××报告”）、聊天记录里的猜测和 `intake.md` 的默认值都不算回答；默认值只在用户回答“没有规范”或说“按默认”“你定”之后才用，用了就在规范摘录里写明。
-- 用户明确说“不用问，直接写”时跳过问卷：在第一条回复里列出采用的全部假设，再动笔。
+- 用户明确说“不用问，直接写”等**整体委托**时才跳过问卷：在第一条回复里列出采用的全部假设，再动笔。若用户只委托某一部分（如“内容/标题你定”）或已指定部分条件，已给定的条件不得擅改，未定的关键项仍照上表先问。
 - 大纲（确认点二）和初稿（确认点三）同样：给出后停下等确认。
 - **无人值守**：调用方说明这次运行没有人能回答问题（批处理、定时任务、自动流水线）时不停下：用背景文件和 `intake.md` 的默认值写完，交付时把采用的全部假设列在最前面。只要有人能回答，就照上面先问。
 
@@ -32,7 +32,9 @@ metadata:
 | “帮我看看/检查/润色这份报告” | 下文“分支：检查或修改已有报告” |
 | “按学校模板排版”“页眉页码不对” | Word 读 `word.md` §3–4，LaTeX 读 `latex.md` §1、§5，改完跑 `check_pdf.py` |
 | “参考文献格式不对”“核对文献” | `citations.md` §4–5，`verify_refs.py`（先 `--preview` 离线核对提取的条目） |
-| “导师批注了”“同学提了意见” | 下文第 6 步：逐条核对，分“属实 / 可选 / 不同意”汇报，同意后再改 |
+| “导师批注了”“同学提了意见” | 下文第 6 步：逐条核对，分“属实 / 可选 / 不同意”汇报，同意后再改（`templates.md` §8） |
+| “润色这一段/改这几句” | 轻量模式：只改所给段落，保原意与直接引语，不走全套问卷（`language.md` §4） |
+| “盲审脱敏/双盲投稿检查” | `audit_report.py --blind [--blind-names ...]` 查姓名、基金号、致谢与自指 |
 
 ## 按需阅读与脚本
 
@@ -49,7 +51,7 @@ metadata:
 | `references/latex.md` | 交 LaTeX 时：选模板、选项、编译、参考文献库、浮动体与版面 |
 | `references/templates.md` | 规范摘录、大纲、出处核对、说明、审阅提示词、交稿清单 |
 
-脚本（`<skill-dir>/scripts/`，统一用 `python3` 调用，参数看 `--help`）：`doctor.py`（一键诊断 Python、依赖包、pandoc/LibreOffice/LaTeX 与字体，支持 `--json`）、`build_docx.py`（`report.md` + `report.toml` → docx）、`audit_report.py`（语言、引用、图表提及；读 .md/.docx/.tex，支持 `--json`）、`check_pdf.py`（渲染后逐页查版面，出缩略图）、`verify_refs.py`（文献表对 Crossref）、`pdf_tools.py`（文献 PDF 翻页、300 dpi 截图）。LaTeX 模板在 `assets/latex/zh/`（`main.tex` 分章、`article.tex` 不分章，共用 `reportstyle.sty`），Word 起步文件在 `assets/docx/`。用户有自己的模板时用用户的。
+脚本（`<skill-dir>/scripts/`，统一用 `python3` 调用，参数看 `--help`）：`doctor.py`（一键诊断 Python、依赖包、pandoc/LibreOffice/LaTeX 与字体，支持 `--json`）、`build_docx.py`（`report.md` + `report.toml` → docx）、`audit_report.py`（语言、引用、图表提及、盲审 `--blind`；读 .md/.docx/.tex，支持 `--json`）、`check_pdf.py`（渲染后逐页查版面，出缩略图，支持 `--json`）、`verify_refs.py`（文献表对 Crossref + OpenAlex 回退、撤稿与重复检查；读 .md/.txt/.bib/.docx，支持 `--preview` 与 `--json`）、`pdf_tools.py`（文献 PDF 翻页、300 dpi 截图）。LaTeX 模板在 `assets/latex/zh/`（`main.tex` 分章、`article.tex` 不分章，共用 `reportstyle.sty`），Word 起步文件在 `assets/docx/`。用户有自己的模板时用用户的。
 
 ## 交付范围
 
@@ -109,7 +111,7 @@ metadata:
 3. 文献表与 `出处核对.md` 对齐：正文每一句事实都能在核对表里找到原句。
 4. 换一双眼睛（`templates.md` §5）：一个只看渲染 PDF 挑逻辑和版式，一个对照文献核查过度推断；没有子 agent 就自己按同样的问题读一遍。
 
-**过关标准（全部满足才进入第 6 步）**：`audit_report.py` 退出码为 0、`check_pdf.py` 为 0 FAIL（无渲染环境时已向用户说明）、所有引用已核对或列入未核实清单、用户目录内只有交付成品（和经同意的 `.agents/academic-profile.md`）。
+**过关标准（全部满足才进入第 6 步）**：**最新一次改动后**重新运行并通过 `audit_report.py`（退出码为 0）与 `check_pdf.py`（0 FAIL，无渲染环境时已向用户说明；不沿用改前结果）、所有引用已核对或列入未核实清单、用户目录内只有交付成品（和经同意的 `.agents/academic-profile.md`）。
 
 审计只查得到字面和版面。论证是否回答了绪论的问题、引文是否支持它所在的句子、结论是否超出证据、深度和用词是否符合作者的年级和身份，只能靠第 3、4 步人看。
 

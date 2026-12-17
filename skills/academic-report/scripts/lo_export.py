@@ -66,39 +66,45 @@ def main():
                     if os.path.exists(p)), None) or shutil.which("soffice") or shutil.which("libreoffice")
     profile = tempfile.mkdtemp(prefix="lo_profile_")
     pipe = f"academic_report_{os.getpid()}"
+    env = os.environ.copy()
+    env["SAL_USE_VCLPLUGIN"] = "svp"
     proc = subprocess.Popen([soffice, "--headless", "--invisible", "--norestore", "--nologo",
                              "-env:UserInstallation=" + uno.systemPathToFileUrl(profile),
-                             f"--accept=pipe,name={pipe};urp;"])
-    resolver = uno.getComponentContext().ServiceManager.createInstanceWithContext(
-        "com.sun.star.bridge.UnoUrlResolver", uno.getComponentContext())
-    for _ in range(120):
-        try:
-            ctx = resolver.resolve(f"uno:pipe,name={pipe};urp;StarOffice.ComponentContext")
-            break
-        except Exception:
-            time.sleep(0.5)
-    else:
-        proc.kill()
-        sys.exit("LibreOffice did not start")
-    desktop = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
-    doc = desktop.loadComponentFromURL(uno.systemPathToFileUrl(src), "_blank", 0, (prop("Hidden", True),))
-    for _ in range(2):  # page numbers in the TOC settle on the second pass
-        indexes = doc.getDocumentIndexes()
-        for i in range(indexes.getCount()):
-            indexes.getByIndex(i).update()
-        doc.getTextFields().refresh()
-    if rows:
-        with open(dest, "w", encoding="utf-8") as f:
-            json.dump(table_rows(doc), f, ensure_ascii=False)
-    else:
-        doc.storeToURL(uno.systemPathToFileUrl(dest), (prop("FilterName", "writer_pdf_Export"),))
-    doc.close(True)
+                             f"--accept=pipe,name={pipe};urp;"], env=env)
     try:
-        desktop.terminate()
-    except Exception:  # the bridge drops when soffice exits
-        pass
-    proc.wait(timeout=60)
-    shutil.rmtree(profile, ignore_errors=True)
+        resolver = uno.getComponentContext().ServiceManager.createInstanceWithContext(
+            "com.sun.star.bridge.UnoUrlResolver", uno.getComponentContext())
+        for _ in range(120):
+            try:
+                ctx = resolver.resolve(f"uno:pipe,name={pipe};urp;StarOffice.ComponentContext")
+                break
+            except Exception:
+                time.sleep(0.5)
+        else:
+            sys.exit("LibreOffice did not start")
+        desktop = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
+        doc = desktop.loadComponentFromURL(uno.systemPathToFileUrl(src), "_blank", 0, (prop("Hidden", True),))
+        for _ in range(2):  # page numbers in the TOC settle on the second pass
+            indexes = doc.getDocumentIndexes()
+            for i in range(indexes.getCount()):
+                indexes.getByIndex(i).update()
+            doc.getTextFields().refresh()
+        if rows:
+            with open(dest, "w", encoding="utf-8") as f:
+                json.dump(table_rows(doc), f, ensure_ascii=False)
+        else:
+            doc.storeToURL(uno.systemPathToFileUrl(dest), (prop("FilterName", "writer_pdf_Export"),))
+        doc.close(True)
+        try:
+            desktop.terminate()
+        except Exception:  # the bridge drops when soffice exits
+            pass
+        proc.wait(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=10)
+        shutil.rmtree(profile, ignore_errors=True)
 
 
 if __name__ == "__main__":

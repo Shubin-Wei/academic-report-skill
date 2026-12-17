@@ -28,11 +28,15 @@ Pages before --first (cover, declaration) are not checked.
 Exit code 1 when there is a FAIL.
 """
 import argparse
+import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
 from collections import Counter
 from itertools import pairwise
 from pathlib import Path
@@ -54,15 +58,67 @@ ABSTRACT_HEAD = re.compile(r"^\s*(摘\s*要|中文摘要|英文摘要|ABSTRACT|A
 FALLBACK = ("DejaVu", "Liberation", "Droid", "Noto", "OpenSymbol", "AR PL", "Nimbus", "FreeSerif", "WenQuanYi")
 
 
+_WEB_OR_MAIL = re.compile(r"^(?:https?|mailto):", re.I)
+_RELS_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+
+def sanitize_ooxml_links(src, dst):
+    """Strip external non-http(s)/mailto targets in .rels before passing OOXML to LibreOffice."""
+    src, dst = Path(src), Path(dst)
+    if not src.is_file() or not zipfile.is_zipfile(src):
+        return src
+    rewritten = {}
+    with zipfile.ZipFile(src, "r") as zin:
+        for name in zin.namelist():
+            if not name.endswith(".rels"):
+                continue
+            raw = zin.read(name)
+            try:
+                root = ET.fromstring(raw)
+            except ET.ParseError:
+                rewritten[name] = f'<Relationships xmlns="{_RELS_NS}"/>'.encode("utf-8")
+                continue
+            changed = False
+            for elem in root.iter():
+                if elem.get("TargetMode", "Internal") == "Internal":
+                    continue
+                if _WEB_OR_MAIL.match(elem.get("Target", "")):
+                    continue
+                elem.set("TargetMode", "External")
+                elem.set("Target", "about:blank")
+                changed = True
+            if changed:
+                for elem in root.iter():
+                    elem.tag = elem.tag.rsplit("}", 1)[-1]
+                root.set("xmlns", _RELS_NS)
+                rewritten[name] = ET.tostring(root, encoding="utf-8")
+        if not rewritten:
+            return src
+        with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+            for item in zin.infolist():
+                if item.is_dir():
+                    continue
+                zout.writestr(item, rewritten.get(item.filename, zin.read(item.filename)))
+    return dst
+
+
 def to_pdf(docx, out):
     pdf = out / (docx.stem + ".pdf")
-    if not lo_export.run(docx, pdf):
-        print("WARN  no Python with the LibreOffice uno module: the TOC in the preview is not refreshed")
-        exe = shutil.which("soffice") or shutil.which("libreoffice")
-        if not exe:
-            sys.exit("LibreOffice is needed to render .docx (or export the PDF from Word and check that)")
-        subprocess.run([exe, "--headless", "--convert-to", "pdf", "--outdir", str(out), str(docx)],
-                       check=True, capture_output=True)
+    with tempfile.TemporaryDirectory(prefix="lo_check_") as tmp:
+        safe_docx = sanitize_ooxml_links(docx, Path(tmp) / docx.name)
+        if not lo_export.run(safe_docx, pdf):
+            print("WARN  no Python with the LibreOffice uno module: the TOC in the preview is not refreshed")
+            exe = shutil.which("soffice") or shutil.which("libreoffice")
+            if not exe:
+                sys.exit("LibreOffice is needed to render .docx (or export the PDF from Word and check that)")
+            profile = Path(tmp, "profile").resolve().as_uri()
+            env = {**os.environ, "SAL_USE_VCLPLUGIN": "svp"}
+            subprocess.run([exe, f"-env:UserInstallation={profile}", "--headless", "--norestore", "--nologo",
+                            "--convert-to", "pdf", "--outdir", str(out), str(safe_docx)],
+                           check=True, capture_output=True, env=env)
+            rendered = out / (safe_docx.stem + ".pdf")
+            if rendered != pdf and rendered.exists():
+                shutil.move(rendered, pdf)
     return pdf
 
 
@@ -195,7 +251,7 @@ def keywords(body, left, body_size):
     return out
 
 
-def check(pdf, gap_cm, first):
+def check(pdf, gap_cm, first, emit_json=False):
     doc = pymupdf.open(pdf)
     pages = [boxes(p) for p in doc]
     is_furn = furniture(pages)
@@ -219,7 +275,10 @@ def check(pdf, gap_cm, first):
         return t is not None and not CAPTION.match(t[4]) and (t[5] > body_size + 0.6 or t[6])
 
     fails = warns = 0
-    print(f"{pdf}: {len(doc)} pages, body text {body_size} pt, text block bottom {text_bottom / CM:.1f} cm")
+    findings = []
+    per_page = []
+    if not emit_json:
+        print(f"{pdf}: {len(doc)} pages, body text {body_size} pt, text block bottom {text_bottom / CM:.1f} cm")
     for i, bx in enumerate(body):
         if i + 1 < first or not bx:
             continue
@@ -265,21 +324,49 @@ def check(pdf, gap_cm, first):
                 flags.append(f"FAIL {(y1 - y0) / CM:.1f} cm blank band at {y0 / CM:.1f}–{y1 / CM:.1f} cm")
         fails += sum(f.startswith("FAIL") for f in flags)
         warns += sum(f.startswith("WARN") for f in flags)
-        caps = " ".join(CAPTION.match(b[4])[0].replace(" ", "") for b in bx if b[3] == "txt" and CAPTION.match(b[4]))
-        print(f"p{i + 1:>3}  gap {gap:4.1f} cm  {caps:<24} {'; '.join(flags)}")
+        for f in flags:
+            lvl, _, msg = f.partition(" ")
+            findings.append({"level": lvl, "page": i + 1, "message": msg})
+        cap_list = [CAPTION.match(b[4])[0].replace(" ", "") for b in bx if b[3] == "txt" and CAPTION.match(b[4])]
+        per_page.append({"page": i + 1, "gap_cm": round(gap, 2), "captions": cap_list, "flags": flags})
+        if not emit_json:
+            caps = " ".join(cap_list)
+            print(f"p{i + 1:>3}  gap {gap:4.1f} cm  {caps:<24} {'; '.join(flags)}")
     for line in float_order(doc, body, first) + keywords(body, left, body_size):
-        print(line)
+        if not emit_json:
+            print(line)
+        lvl, _, msg = line.partition(" ")
+        findings.append({"level": lvl, "page": None, "message": msg})
         fails += line.startswith("FAIL")
         warns += line.startswith("WARN")
     fonts = {(f[3].split("+")[-1], f[1]) for p in doc for f in p.get_fonts()}  # (name, file type)
     for name, ext in sorted(fonts):
         if ext == "n/a":
-            print(f"WARN  font {name} is not embedded")
+            msg = f"font {name} is not embedded"
+            if not emit_json:
+                print(f"WARN  {msg}")
+            findings.append({"level": "WARN", "page": None, "message": msg})
             warns += 1
         elif any(name.replace(" ", "").startswith(fb.replace(" ", "")) for fb in FALLBACK):
-            print(f"WARN  fallback font {name}: install the font the document asks for, unless it is intended")
+            msg = f"fallback font {name}: install the font the document asks for, unless it is intended"
+            if not emit_json:
+                print(f"WARN  {msg}")
+            findings.append({"level": "WARN", "page": None, "message": msg})
             warns += 1
-    print(f"{fails} FAIL, {warns} WARN")
+    if emit_json:
+        payload = {
+            "file": Path(pdf).name,
+            "pages": len(doc),
+            "body_size_pt": body_size,
+            "status": "fail" if fails else ("warn" if warns else "pass"),
+            "fail_count": fails,
+            "warn_count": warns,
+            "findings": findings,
+            "per_page": per_page,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"{fails} FAIL, {warns} WARN")
     return fails
 
 
@@ -314,6 +401,7 @@ def main():
     ap.add_argument("--pages", default="")
     ap.add_argument("--out", help="work folder for the rendered PDF and previews (default: system temp)")
     ap.add_argument("--pdf", help="also copy the PDF rendered from a .docx to this path")
+    ap.add_argument("--json", action="store_true", help="output structured JSON report")
     a = ap.parse_args()
     f = Path(a.file).resolve()
     out = Path(a.out or Path(tempfile.gettempdir()) / "academic-report" / f.stem).resolve()
@@ -321,7 +409,7 @@ def main():
     pdf = to_pdf(f, out) if f.suffix.lower() == ".docx" else f
     if a.pdf and pdf != f:
         shutil.copyfile(pdf, a.pdf)
-    fails = check(pdf, a.gap, a.first)
+    fails = check(pdf, a.gap, a.first, emit_json=a.json)
     if a.sheet or a.pages:
         previews(pdf, a.sheet, a.pages, out)
     sys.exit(1 if fails else 0)

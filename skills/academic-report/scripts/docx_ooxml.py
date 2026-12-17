@@ -219,4 +219,6 @@ def finish(doc, out):
                                          flags=re.S)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():
+            if item.is_dir():
+                continue  # Word Online / cloud co-editing rejects .docx archives with directory entries
             zout.writestr(item, parts[item.filename])

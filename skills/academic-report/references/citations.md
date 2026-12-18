@@ -101,7 +101,7 @@ Oke, T.R., 1982. The energetic basis of the urban heat island. Q. J. R. Meteorol
    - `ERROR` 和 `NOT FOUND` 记为未核实，区分网络错误与无记录。
 3. Crossref 查不到的（多为中文期刊、学位论文、会议摘要）到期刊官网或知网核对，作者顺序以 PDF 首页为准。
 4. 仍核不上的列进 `说明.md` 请用户确认，不猜。
-5. 正文中每条引用在 `出处核对.md` 有原句和页码（`templates.md` §3）。
+5. 正文中每条引用在 `出处核对.md` 有原文摘句或图表位置，并记页码（`templates.md` §3）。
 
 ## 6. 主张与证据核对
 

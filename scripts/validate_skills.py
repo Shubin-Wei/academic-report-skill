@@ -8,6 +8,7 @@ Dependency-free (stdlib only) so it runs in bare CI runners and local checkouts 
 Exit code: 0 on pass (warnings allowed), 1 on any error.
 """
 import argparse
+import ast
 import json
 import re
 import sys
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 LOCAL_PATH_RE = re.compile(r"`((?:references|scripts|assets)/[A-Za-z0-9_.\-/]+)`")
+MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)\s]+)\)")
 
 
 def parse_frontmatter(text):
@@ -126,9 +128,37 @@ def validate():
             if not target.exists():
                 errors.append(f"{sname}/SKILL.md: referenced path does not exist: {rel}")
 
-        # Check agents/openai.yaml presence
-        if not (sdir / "agents" / "openai.yaml").is_file():
+        # Check agents/openai.yaml presence and required keys
+        openai_yaml = sdir / "agents" / "openai.yaml"
+        if not openai_yaml.is_file():
             warnings.append(f"{sname}: missing agents/openai.yaml")
+        else:
+            ytext = openai_yaml.read_text(encoding="utf-8")
+            for req_key in ("display_name:", "short_description:", "default_prompt:"):
+                if not re.search(rf"^\s*{re.escape(req_key)}\s*\S+", ytext, re.M):
+                    errors.append(f"{sname}/agents/openai.yaml: missing or empty {req_key[:-1]}")
+
+        # Check relative markdown links in references/*.md (outside fenced and inline code)
+        refs_dir = sdir / "references"
+        if refs_dir.is_dir():
+            for md_file in sorted(refs_dir.glob("*.md")):
+                md_text = re.sub(r"```.*?```", "", md_file.read_text(encoding="utf-8"), flags=re.S)
+                md_text = re.sub(r"`[^`\n]+`", "", md_text)
+                for link in MD_LINK_RE.findall(md_text):
+                    if link.startswith(("http://", "https://", "mailto:", "#")):
+                        continue
+                    target_rel = link.split("#", 1)[0]
+                    if target_rel and not (md_file.parent / target_rel).exists():
+                        errors.append(f"{sname}/references/{md_file.name}: broken link {link!r}")
+
+        # Check Python script syntax in scripts/*.py
+        scripts_dir = sdir / "scripts"
+        if scripts_dir.is_dir():
+            for py_file in sorted(scripts_dir.glob("*.py")):
+                try:
+                    ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+                except SyntaxError as exc:
+                    errors.append(f"{sname}/scripts/{py_file.name}: SyntaxError on line {exc.lineno}: {exc.msg}")
 
         skill_stats.append({
             "name": sname,
@@ -173,6 +203,14 @@ def validate():
         elif rel == ".agents/plugins/marketplace.json":
             for p in data.get("plugins") or []:
                 versions[f"{rel}#{p.get('name')}"] = p.get("version")
+
+    cff = ROOT / "CITATION.cff"
+    if cff.is_file():
+        m = re.search(r'^version:\s*["\']?([^"\'\s]+)["\']?\s*$', cff.read_text(encoding="utf-8"), re.M)
+        if not m:
+            errors.append("CITATION.cff: missing version field")
+        else:
+            versions["CITATION.cff"] = m.group(1)
 
     unique_versions = {v for v in versions.values() if v}
     if len(unique_versions) > 1:

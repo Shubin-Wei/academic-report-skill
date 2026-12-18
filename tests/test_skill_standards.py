@@ -122,3 +122,19 @@ def test_audit_deck_json_output(tmp_path):
     assert data["fail_count"] >= 1
     assert data["slides"] == 1
     assert any("根据您" in m or "对话残留" in m for m in data["fails"]), data["fails"]
+
+
+def test_ppt_slide_text_and_export_notes_json():
+    pytest.importorskip("pptx")
+    deck = ROOT / "evals" / "academic-ppt" / "fixtures" / "talk.pptx"
+    res1 = subprocess.run([sys.executable, str(PPT_SCRIPTS / "slide_text.py"), str(deck), "--json"],
+                          capture_output=True, text=True)
+    assert res1.returncode == 0, res1.stderr
+    d1 = json.loads(res1.stdout)
+    assert d1["file"] == "talk.pptx" and len(d1["slides"]) >= 5
+
+    res2 = subprocess.run([sys.executable, str(PPT_SCRIPTS / "export_notes.py"), str(deck), "--check", "--json"],
+                          capture_output=True, text=True)
+    assert res2.returncode == 0, res2.stderr
+    d2 = json.loads(res2.stdout)
+    assert d2["main_units"] == 1352 and d2["unit"] == "chars"

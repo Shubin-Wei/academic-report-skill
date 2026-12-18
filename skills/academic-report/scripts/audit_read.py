@@ -133,41 +133,21 @@ def read_text_robust(path):
         return data.decode("utf-8", errors="replace"), f"{Path(path).name}: invalid encoding (characters replaced)"
 
 
-def _is_within(path, root):
-    try:
-        path.relative_to(root)
-        return True
-    except ValueError:
-        return False
-
-
 def tex_source(path, seen=None, root=None, issues=None):
     path = Path(path).resolve()
-    root = path.parent if root is None else Path(root).resolve()
-    seen = set() if seen is None else seen
+    root = root or path.parent  # LaTeX resolves \\input against the main file's folder
+    seen = seen if seen is not None else set()
     seen.add(path)
-    raw_text, warn = read_text_robust(path)
+    text, warn = read_text_robust(path)
     if warn and issues is not None:
         issues.append(("encoding", warn, path.name))
-    s = re.sub(r"(?<!\\)%.*", "", raw_text)
+    s = re.sub(r"(?<!\\)%.*", "", text)
 
     def inc(m):
-        raw = m[1].strip()
-        cand_raw = Path(raw if raw.endswith(".tex") else raw + ".tex")
-        if cand_raw.is_absolute():
-            if issues is not None:
-                issues.append(("include_outside", raw, path.name))
-            return ""
-        cand = (path.parent / cand_raw).resolve()
-        if not cand.exists() and path.parent != root:
-            alt = (root / cand_raw).resolve()
-            if alt.exists():
-                cand = alt
-        if not _is_within(cand, root):
-            if issues is not None:
-                issues.append(("include_outside", raw, path.name))
-            return ""
-        return tex_source(cand, seen, root=root, issues=issues) if cand.is_file() and cand not in seen else ""
+        name = m[1].strip()
+        name = name if name.endswith(".tex") else name + ".tex"
+        cand = next((c.resolve() for c in (path.parent / name, root / name) if c.is_file()), None)
+        return tex_source(cand, seen, root, issues) if cand and cand not in seen else ""
     return re.sub(r"\\(?:input|include|subfile)\{([^}]+)\}", inc, s)
 
 

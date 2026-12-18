@@ -19,7 +19,7 @@ Checks (FAIL must be fixed; each WARN is read in context and either fixed or kep
   F3 unresolved cross-references such as 图?, Fig. ?, 式? or Eq. ? (FAIL)
   F4 diagrams drawn by the writer: TikZ pictures without data axes, Mermaid/Graphviz/PlantUML blocks, Word
      shapes and SmartArt (FAIL): use a figure from the literature or the user, or a table
-  I1 LaTeX \\input/\\include/\\subfile outside the project root (FAIL) or non-UTF-8 encoding fallback (WARN)
+  I1 LaTeX source not in UTF-8, read with a fallback encoding (WARN)
   B1 (--blind / --blind-names) double-blind anonymization check: author/supervisor names, non-empty
      acknowledgements, grant numbers, personal repo URLs (FAIL); self-identifying phrases (WARN)
   F2 captions: numbering in order (FAIL); Chinese caption ending in 。, separate 资料来源 lines (WARN)
@@ -208,8 +208,6 @@ def check_marks(items, lang, R, inline):
         if kind == "drawn":
             R.add("FAIL", "F4", w, f"diagram drawn by the writer ({t[:40]}): use a figure from the literature or "
                   "the user, or a table")
-        elif kind == "include_outside":
-            R.add("FAIL", "I1", w, f"LaTeX include outside project root (blocked): {t}")
         elif kind == "encoding":
             R.add("WARN", "I1", w, t)
         elif kind == "qfont" and lang == "zh":

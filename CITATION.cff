@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use academic-skills in your research or teaching, please cite it using this metadata."
+title: "academic-skills"
+version: "2.1.0"
+date-released: "2026-12-15"
+license: MIT
+repository-code: "https://github.com/Shubin-Wei/academic-skills"
+url: "https://github.com/Shubin-Wei/academic-skills"
+abstract: "Bilingual (Chinese/English) Agent Skills and plugins for academic written reports (Word/LaTeX) and academic presentation decks (.pptx) with source tracing, citation verification, and layout/language audits."
+authors:
+  - family-names: "Wei"
+    given-names: "Shubin"
+keywords:
+  - agent-skills
+  - academic-writing
+  - academic-presentations
+  - pptx
+  - docx
+  - latex
+  - gbt7714
+  - citation-verification

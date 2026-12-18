@@ -35,8 +35,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
-import zipfile
 from collections import Counter
 from itertools import pairwise
 from pathlib import Path
@@ -58,55 +56,10 @@ ABSTRACT_HEAD = re.compile(r"^\s*(摘\s*要|中文摘要|英文摘要|ABSTRACT|A
 FALLBACK = ("DejaVu", "Liberation", "Droid", "Noto", "OpenSymbol", "AR PL", "Nimbus", "FreeSerif", "WenQuanYi")
 
 
-_WEB_OR_MAIL = re.compile(r"^(?:https?|mailto):", re.I)
-_RELS_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
-
-
-def sanitize_ooxml_links(src, dst):
-    """Strip external non-http(s)/mailto targets in .rels before passing OOXML to LibreOffice."""
-    src, dst = Path(src), Path(dst)
-    if not src.is_file() or not zipfile.is_zipfile(src):
-        return src
-    rewritten = {}
-    with zipfile.ZipFile(src, "r") as zin:
-        for name in zin.namelist():
-            if not name.endswith(".rels"):
-                continue
-            raw = zin.read(name)
-            try:
-                root = ET.fromstring(raw)
-            except ET.ParseError:
-                rewritten[name] = f'<Relationships xmlns="{_RELS_NS}"/>'.encode("utf-8")
-                continue
-            changed = False
-            for elem in root.iter():
-                if elem.get("TargetMode", "Internal") == "Internal":
-                    continue
-                if _WEB_OR_MAIL.match(elem.get("Target", "")):
-                    continue
-                elem.set("TargetMode", "External")
-                elem.set("Target", "about:blank")
-                changed = True
-            if changed:
-                for elem in root.iter():
-                    elem.tag = elem.tag.rsplit("}", 1)[-1]
-                root.set("xmlns", _RELS_NS)
-                rewritten[name] = ET.tostring(root, encoding="utf-8")
-        if not rewritten:
-            return src
-        with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
-            for item in zin.infolist():
-                if item.is_dir():
-                    continue
-                zout.writestr(item, rewritten.get(item.filename, zin.read(item.filename)))
-    return dst
-
-
 def to_pdf(docx, out):
     pdf = out / (docx.stem + ".pdf")
     with tempfile.TemporaryDirectory(prefix="lo_check_") as tmp:
-        safe_docx = sanitize_ooxml_links(docx, Path(tmp) / docx.name)
-        if not lo_export.run(safe_docx, pdf):
+        if not lo_export.run(docx, pdf):
             print("WARN  no Python with the LibreOffice uno module: the TOC in the preview is not refreshed")
             exe = shutil.which("soffice") or shutil.which("libreoffice")
             if not exe:
@@ -114,11 +67,8 @@ def to_pdf(docx, out):
             profile = Path(tmp, "profile").resolve().as_uri()
             env = {**os.environ, "SAL_USE_VCLPLUGIN": "svp"}
             subprocess.run([exe, f"-env:UserInstallation={profile}", "--headless", "--norestore", "--nologo",
-                            "--convert-to", "pdf", "--outdir", str(out), str(safe_docx)],
+                            "--convert-to", "pdf", "--outdir", str(out), str(docx)],
                            check=True, capture_output=True, env=env)
-            rendered = out / (safe_docx.stem + ".pdf")
-            if rendered != pdf and rendered.exists():
-                shutil.move(rendered, pdf)
     return pdf
 
 

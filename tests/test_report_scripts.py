@@ -529,34 +529,14 @@ def test_check_pdf_flags_keywords(tmp_path):
     assert "keywords line indented" in r.stdout and "keywords on another page" in r.stdout, r.stdout
 
 
-def test_check_pdf_json_and_ooxml_sanitize(tmp_path):
+def test_check_pdf_json(tmp_path):
     import json
-    import check_pdf
     pdf = tmp_path / "ok.pdf"
     make_pdf(pdf, [lines(100, 34)])
     r = run("check_pdf.py", pdf, "--json")
     assert r.returncode == 0, r.stderr
     data = json.loads(r.stdout)
     assert data["status"] in ("pass", "warn") and data["fail_count"] == 0 and data["pages"] == 1
-
-    dirty = tmp_path / "dirty.docx"
-    clean = tmp_path / "clean.docx"
-    rels = (
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        '<Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
-        'Target="file:///etc/passwd" TargetMode="External"/>'
-        '<Relationship Id="r2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
-        'Target="https://example.com" TargetMode="External"/>'
-        '</Relationships>'
-    )
-    with zipfile.ZipFile(dirty, "w") as z:
-        z.writestr("word/_rels/document.xml.rels", rels)
-        z.writestr("word/document.xml", "<w:document/>")
-    out = check_pdf.sanitize_ooxml_links(dirty, clean)
-    assert out == clean
-    cleaned_rels = zipfile.ZipFile(clean).read("word/_rels/document.xml.rels").decode("utf-8")
-    assert "file:///etc/passwd" not in cleaned_rels and "about:blank" in cleaned_rels
-    assert "https://example.com" in cleaned_rels
 
 
 def test_audit_reads_biblatex_bbl(tmp_path):

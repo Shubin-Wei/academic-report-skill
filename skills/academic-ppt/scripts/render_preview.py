@@ -24,8 +24,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
-import zipfile
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -160,50 +158,6 @@ def _check_fonts(pdf_path, allowed_fonts):
         print('⚠ 允许列表以外的字体(可能是回退字体, 换行和字形会与 PowerPoint 不同):', ', '.join(bad))
 
 
-_WEB_OR_MAIL = re.compile(r'^(?:https?|mailto):', re.I)
-_RELS_NS = 'http://schemas.openxmlformats.org/package/2006/relationships'
-
-
-def _sanitize_ooxml_links(src, dst):
-    """Strip external non-http(s)/mailto targets in .rels before passing .pptx to LibreOffice."""
-    src, dst = Path(src), Path(dst)
-    if not src.is_file() or not zipfile.is_zipfile(src):
-        return str(src)
-    rewritten = {}
-    with zipfile.ZipFile(src, 'r') as zin:
-        for name in zin.namelist():
-            if not name.endswith('.rels'):
-                continue
-            raw = zin.read(name)
-            try:
-                root = ET.fromstring(raw)
-            except ET.ParseError:
-                rewritten[name] = f'<Relationships xmlns="{_RELS_NS}"/>'.encode('utf-8')
-                continue
-            changed = False
-            for elem in root.iter():
-                if elem.get('TargetMode', 'Internal') == 'Internal':
-                    continue
-                if _WEB_OR_MAIL.match(elem.get('Target', '')):
-                    continue
-                elem.set('TargetMode', 'External')
-                elem.set('Target', 'about:blank')
-                changed = True
-            if changed:
-                for elem in root.iter():
-                    elem.tag = elem.tag.rsplit('}', 1)[-1]
-                root.set('xmlns', _RELS_NS)
-                rewritten[name] = ET.tostring(root, encoding='utf-8')
-        if not rewritten:
-            return str(src)
-        with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as zout:
-            for item in zin.infolist():
-                if item.is_dir():
-                    continue
-                zout.writestr(item, rewritten.get(item.filename, zin.read(item.filename)))
-    return str(dst)
-
-
 def _render_via_libreoffice(path, outdir, full_pages, allowed_fonts):
     soffice = shutil.which('soffice') or shutil.which('libreoffice')
     if not soffice:
@@ -218,12 +172,11 @@ def _render_via_libreoffice(path, outdir, full_pages, allowed_fonts):
         lo_profile = Path(lo_tmp, 'profile').resolve().as_uri()
         lo_out = os.path.join(lo_tmp, 'out')
         os.makedirs(lo_out, exist_ok=True)
-        safe_path = _sanitize_ooxml_links(path, os.path.join(lo_tmp, os.path.basename(path)))
         env = {**os.environ, 'SAL_USE_VCLPLUGIN': 'svp'}
         try:
             r = subprocess.run(
                 [soffice, f'-env:UserInstallation={lo_profile}', '--headless', '--norestore', '--nologo',
-                 '--convert-to', 'pdf', '--outdir', lo_out, safe_path],
+                 '--convert-to', 'pdf', '--outdir', lo_out, path],
                 stdout=subprocess.DEVNULL, timeout=600, env=env)
             if r.returncode != 0:
                 raise SystemExit(f'LibreOffice 转换失败(退出码 {r.returncode})。' + _sandbox_hint())

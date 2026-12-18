@@ -410,29 +410,6 @@ def test_course_talk_with_two_minutes_for_questions():
     assert "1352 字" in timing and "9:01" in timing and "超时 1:01" in timing and "152 字" in timing
 
 
-def test_render_preview_sanitizes_external_ooxml_links(tmp_path):
-    import zipfile
-    import render_preview
-    dirty = tmp_path / "dirty.pptx"
-    clean = tmp_path / "clean.pptx"
-    rels = (
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        '<Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
-        'Target="file:///C:/secret.txt" TargetMode="External"/>'
-        '<Relationship Id="r2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
-        'Target="https://example.org" TargetMode="External"/>'
-        '</Relationships>'
-    )
-    with zipfile.ZipFile(dirty, "w") as z:
-        z.writestr("ppt/slides/_rels/slide1.xml.rels", rels)
-        z.writestr("ppt/presentation.xml", "<p:presentation/>")
-    out = render_preview._sanitize_ooxml_links(dirty, clean)
-    assert out == str(clean)
-    cleaned_rels = zipfile.ZipFile(clean).read("ppt/slides/_rels/slide1.xml.rels").decode("utf-8")
-    assert "secret.txt" not in cleaned_rels and "about:blank" in cleaned_rels
-    assert "https://example.org" in cleaned_rels
-
-
 def test_slide_text_inspector_and_export_notes_json(tmp_path):
     import json
     deck = SCRIPTS.parents[2] / "evals/academic-ppt/fixtures/talk.pptx"

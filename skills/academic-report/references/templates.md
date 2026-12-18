@@ -62,11 +62,14 @@
 正文里每一句来自文献或资料的事实，都能在这里找到原句。
 
 ```markdown
-| 位置 | 正文表述 | 来源（文献、页码/图表号） | 原文摘句 | 阅读程度 |
-|---|---|---|---|---|
-| 1 引言 第 1 段 | 绿地降温研究按资料来源分为三类 | Aram et al., 2019, 摘要 | "Based on the method of evaluation …, the studies are divided into three groups." | 全文 |
-| 3.1 第 2 段 | L = 166 m | 自算：scripts/make_figures.py，figures/fit.txt | — | — |
+| 位置 | 正文表述 | 类型 | 来源（文献、页码/图表号） | 原文摘句 | 阅读程度 |
+|---|---|---|---|---|---|
+| 1 引言 第 1 段 | 绿地降温研究按资料来源分为三类 | 原文结果 | Aram et al., 2019, 摘要 | "Based on the method of evaluation …, the studies are divided into three groups." | 全文 |
+| 3.1 第 2 段 | L = 166 m | 自算 | 自算：scripts/make_figures.py，figures/fit.txt | — | — |
+| 4 讨论 第 1 段 | 降温距离可能受绿地形状控制 | 综合判断 | 依据：A (2020) p.5；B (2021) 图 3 | "..."；"..." | 全文 |
 ```
+
+类型的核对要点见 `citations.md` §6。
 
 ## 4. 说明.md
 
@@ -86,6 +89,7 @@
 
 ## 未解决与待补
 - 题录未核实：……（已给 DOI / 需用户提供全文）
+- 主张待补证据：……（位置、缺什么材料、或已缩窄的表述）
 - 审计保留的 WARN：……（理由）
 
 ## 改版记录

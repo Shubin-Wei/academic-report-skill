@@ -172,10 +172,10 @@ The scripts work on their own:
 S=skills/academic-report/scripts
 python3 $S/doctor.py                               # check Python, packages, pandoc/LibreOffice/LaTeX and fonts (--json)
 python3 $S/build_docx.py report.toml               # report.md + report.toml → report.docx
-python3 $S/audit_report.py report.md               # wording, number density, citations, figure/table mentions (.md, .docx, .tex; --json)
-python3 $S/check_pdf.py report.docx --sheet        # render via LibreOffice, check pages, contact sheets (to a temp folder; --out)
+python3 $S/audit_report.py report.md               # wording, number density, citations, figure/table mentions (.md, .docx, .tex; --blind, --json)
+python3 $S/check_pdf.py report.docx --sheet        # render via LibreOffice, check pages, contact sheets (to a temp folder; --out, --json)
 python3 $S/check_pdf.py main.pdf --pages 5-8       # LaTeX output; full-size PNGs of pages 5–8
-python3 $S/verify_refs.py report.md                # reference list against Crossref (.md, .txt, .bib)
+python3 $S/verify_refs.py report.md                # reference list against Crossref + OpenAlex fallback, retraction & duplicate checks (.md, .txt, .bib, .docx; --json)
 python3 $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # cut a figure at 300 dpi
 ```
 
@@ -241,8 +241,9 @@ The scripts also work on their own:
 S=skills/academic-ppt/scripts
 python3 $S/doctor.py                               # check Python, packages, LibreOffice/poppler and fonts (--json)
 python3 $S/audit_deck.py talk.pptx                 # audit (--json for structured output)
+python3 $S/slide_text.py talk.pptx --headlines     # Ghost Deck title chain (--json for structured slide extraction)
 python3 $S/render_preview.py talk.pptx             # contact sheet; --full for every page
-python3 $S/export_notes.py talk.pptx --check       # estimate duration without writing markdown files
+python3 $S/export_notes.py talk.pptx --check       # estimate duration without writing markdown files (--json)
 python3 $S/export_notes.py talk.pptx --cues        # export the script and the cue sheet, estimate the duration; --stamp adds times
 python3 $S/pdf_tools.py pages paper.pdf 3 6        # browse a paper's figures
 python3 $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png
@@ -305,11 +306,13 @@ skills/academic-ppt/
     talk_skeleton.py          starting point of a build script
     recipes.py                concise helper patterns cookbook
     inspect_template.py       layouts, decorations and prompt text of a school template
+    slide_text.py             read-only .pptx/.potx inspector (--headlines, --json)
     audit_deck.py             audit
     render_preview.py         rendering and font check
-    export_notes.py           script and cue-sheet export, timing (--stamp saves a timed rehearsal copy)
+    export_notes.py           script and cue-sheet export, timing (--stamp saves a timed rehearsal copy, --json)
     pdf_tools.py              paper browsing and figure cutting
-scripts/validate_skills.py  Agent Skills frontmatter, link, context-bill and manifest validator
+scripts/validate_skills.py  Agent Skills frontmatter, link, syntax, context-bill and manifest validator
+CITATION.cff                citation metadata (CFF 1.2.0)
 examples/academic-report/   example report (simulated data, real references): docx/, latex/, docx-en/, scripts/
 examples/academic-ppt/      example_build.py: a complete example talk on simulated data
 evals/                      behaviour evals per skill and run_evals.py
@@ -341,7 +344,17 @@ The skill also draws on these open-source skills, adapted from experience with r
 [Gabberflast/academic-pptx-skill](https://github.com/Gabberflast/academic-pptx-skill),
 [ForgerWise/academic-paper-slides](https://github.com/ForgerWise/academic-paper-slides),
 [pic-wang/academic-pptx-skill](https://github.com/pic-wang/academic-pptx-skill),
-[PHY041/claude-skill-academic-ppt](https://github.com/PHY041/claude-skill-academic-ppt).
+[PHY041/claude-skill-academic-ppt](https://github.com/PHY041/claude-skill-academic-ppt),
+[obra/superpowers](https://github.com/obra/superpowers),
+[K-Dense-AI/claude-scientific-skills](https://github.com/K-Dense-AI/claude-scientific-skills),
+[Imbad0202/academic-research-skills](https://github.com/Imbad0202/academic-research-skills),
+[Master-cai/Research-Paper-Writing-Skills](https://github.com/Master-cai/Research-Paper-Writing-Skills),
+[gulucaptain/Best-Paper-Writing-Skill](https://github.com/gulucaptain/Best-Paper-Writing-Skill),
+[fakerqwq/social-science-paper-writing-skill](https://github.com/fakerqwq/social-science-paper-writing-skill),
+[M1n-n9/academic-ppt-master](https://github.com/M1n-n9/academic-ppt-master),
+[chuspeeism/dashi-ppt-skill](https://github.com/chuspeeism/dashi-ppt-skill),
+[Chen-Po/research-slides-skill](https://github.com/Chen-Po/research-slides-skill),
+[xiaohan-2005/research-slides](https://github.com/xiaohan-2005/research-slides).
 
 ## License
 

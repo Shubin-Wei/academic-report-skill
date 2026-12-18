@@ -28,7 +28,7 @@ from pathlib import Path
 
 API = "https://api.crossref.org/works"
 OPENALEX = "https://api.openalex.org/works"
-HEADERS = {"User-Agent": "academic-skills/2.2 (reference checker)"}
+HEADERS = {"User-Agent": "academic-skills/2.1 (reference checker)"}
 DOI = re.compile(r"10\.\d{4,9}/[^\s,;，；。<>]+")
 REFS = re.compile(r"^ {0,3}#{1,6}[ \t]*(?:参考文献|References)[ \t]*(?:\{[^}\n]*\})?[ \t]*$", re.I | re.M)
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")

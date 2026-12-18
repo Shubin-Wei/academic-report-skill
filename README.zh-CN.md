@@ -172,10 +172,10 @@ pip install python-docx pymupdf matplotlib numpy pillow pypandoc_binary   # Pyth
 S=skills/academic-report/scripts
 python3 $S/doctor.py                               # 一键诊断 Python、依赖包、pandoc/LibreOffice/LaTeX 与字体（--json）
 python3 $S/build_docx.py report.toml               # report.md + report.toml → report.docx
-python3 $S/audit_report.py report.md               # 语体、数字堆砌、引用、图表提及（.md、.docx、.tex；--json）
-python3 $S/check_pdf.py report.docx --sheet        # 经 LibreOffice 渲染，逐页检查，出缩略图（写进临时目录，--out 可改）
+python3 $S/audit_report.py report.md               # 语体、数字堆砌、引用、图表提及（.md、.docx、.tex；--blind 盲审、--json）
+python3 $S/check_pdf.py report.docx --sheet        # 经 LibreOffice 渲染，逐页检查，出缩略图（写进临时目录，--out、--json）
 python3 $S/check_pdf.py main.pdf --pages 5-8       # LaTeX 输出；第 5–8 页全尺寸图
-python3 $S/verify_refs.py report.md                # 文献表对 Crossref（.md、.txt、.bib）
+python3 $S/verify_refs.py report.md                # 核对文献表（Crossref + OpenAlex 回退、撤稿与重复检查；.md/.txt/.bib/.docx；--json）
 python3 $S/pdf_tools.py crop paper.pdf 4 0.08 0.12 0.92 0.55 fig.png   # 300 dpi 截图
 ```
 
@@ -242,8 +242,9 @@ pip install python-pptx Pillow PyMuPDF matplotlib numpy
 S=skills/academic-ppt/scripts
 python3 $S/doctor.py                               # 一键诊断 Python、依赖包、渲染工具与字体（--json）
 python3 $S/audit_deck.py talk.pptx                 # 审计（--json 输出结构化结果）
+python3 $S/slide_text.py talk.pptx --headlines     # 只读提取标题串（Ghost Deck 检查；--json 输出全片文本/表格/备注）
 python3 $S/render_preview.py talk.pptx             # 总览拼图；--full 出逐页大图
-python3 $S/export_notes.py talk.pptx --check       # 仅统计字数与估时，不生成任何额外文件
+python3 $S/export_notes.py talk.pptx --check       # 仅统计字数与估时，不生成任何额外文件（支持 --json）
 python3 $S/export_notes.py talk.pptx --cues        # 按需导出讲稿和提示词、估算时长；--stamp 写入到点时间
 python3 $S/pdf_tools.py pages paper.pdf 3 6        # 翻看文献的图
 python3 $S/pdf_tools.py crop paper.pdf 5 0.08 0.10 0.92 0.55 fig.png
@@ -299,11 +300,13 @@ skills/academic-ppt/
     talk_skeleton.py          生成脚本的起点
     recipes.py                各版式积木的简洁写法速查
     inspect_template.py       查看学校模板的版式、装饰与残留提示字
+    slide_text.py             只读提取 .pptx/.potx 标题串（--headlines）与结构化文本（--json）
     audit_deck.py             审计
     render_preview.py         渲染与字体检查
-    export_notes.py           讲稿与提示词导出、时长（--stamp 另存排练稿）
+    export_notes.py           讲稿与提示词导出、时长（--stamp 另存排练稿，--json）
     pdf_tools.py              文献翻页与截图
-scripts/validate_skills.py  Agent Skills frontmatter、本地链接、token 开销与清单校验
+scripts/validate_skills.py  Agent Skills frontmatter、本地链接、脚本语法、token 开销与清单校验
+CITATION.cff                仓库学术引用元数据（CFF 1.2.0）
 examples/academic-report/   示例报告（模拟数据、真实文献）：docx/、latex/、docx-en/、scripts/
 examples/academic-ppt/      example_build.py：模拟数据的完整示例汇报
 evals/                      两个技能的行为评测与 run_evals.py
@@ -335,7 +338,17 @@ plugin.json                 开放 Agent Plugins 1.0.0 清单
 [Gabberflast/academic-pptx-skill](https://github.com/Gabberflast/academic-pptx-skill)、
 [ForgerWise/academic-paper-slides](https://github.com/ForgerWise/academic-paper-slides)、
 [pic-wang/academic-pptx-skill](https://github.com/pic-wang/academic-pptx-skill)、
-[PHY041/claude-skill-academic-ppt](https://github.com/PHY041/claude-skill-academic-ppt)。
+[PHY041/claude-skill-academic-ppt](https://github.com/PHY041/claude-skill-academic-ppt)、
+[obra/superpowers](https://github.com/obra/superpowers)、
+[K-Dense-AI/claude-scientific-skills](https://github.com/K-Dense-AI/claude-scientific-skills)、
+[Imbad0202/academic-research-skills](https://github.com/Imbad0202/academic-research-skills)、
+[Master-cai/Research-Paper-Writing-Skills](https://github.com/Master-cai/Research-Paper-Writing-Skills)、
+[gulucaptain/Best-Paper-Writing-Skill](https://github.com/gulucaptain/Best-Paper-Writing-Skill)、
+[fakerqwq/social-science-paper-writing-skill](https://github.com/fakerqwq/social-science-paper-writing-skill)、
+[M1n-n9/academic-ppt-master](https://github.com/M1n-n9/academic-ppt-master)、
+[chuspeeism/dashi-ppt-skill](https://github.com/chuspeeism/dashi-ppt-skill)、
+[Chen-Po/research-slides-skill](https://github.com/Chen-Po/research-slides-skill)、
+[xiaohan-2005/research-slides](https://github.com/xiaohan-2005/research-slides)。
 
 ## 许可证
 
